@@ -14,6 +14,8 @@
 <link rel="stylesheet" href="styles.css">
 <script src="config.js"></script>
 <script src="data.js"></script>
+<!-- 桥接层：可编辑数据源 + 导入导出（可选，缺失时自动回落到 data.js） -->
+<script src="bridge.js"></script>
 </head>
 <body>
 <div id="app"></div>
@@ -366,6 +368,16 @@ function renderAll(data) {
   renderHeader();
   renderLegend();
 
+  // ── 数据管理入口（编辑 / 导入 / 导出）──
+  const bar = h('div', { class: 'data-toolbar' });
+  const btn = h('button', { class: 'data-edit-btn', type: 'button' }, '✏️ 数据管理（编辑 / 导入 / 导出）');
+  btn.addEventListener('click', () => { window.location.href = 'editor.html'; });
+  bar.appendChild(btn);
+  const cur = (window.DataBridge && DataBridge.stats) ? DataBridge.stats() : null;
+  bar.appendChild(h('span', { class: 'data-tip' },
+    cur ? `当前 ${cur.total} 条记录` : '数据在 data.js'));
+  app.appendChild(bar);
+
   const { stats, repairs } = calcTeamStats(data);
   const list = calcRankings(stats);
 
@@ -411,7 +423,11 @@ showPasswordGate().then(() => {
     document.getElementById('app').textContent =
       '❌ data.js 未加载或格式错误，请打开 F12 控制台查看报错。';
   } else {
-    renderAll(PRODUCTION_DATA);
+    // 若存在桥接层（bridge.js），优先用其可持久化数据；否则用 data.js 原值
+    const src = (window.DataBridge && DataBridge.getData)
+      ? DataBridge.getData()
+      : PRODUCTION_DATA;
+    renderAll(src);
   }
 });
 </script>
