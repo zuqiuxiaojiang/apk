@@ -5,6 +5,11 @@
          但报表内 navLinks 指向外部网页，如需在 App 内打开可保留网络权限 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- 导出 data.js 到下载目录（Android 9 及以下需要；10+ 分区存储用 App 专属目录也可） -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -23,5 +28,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 分享导出的 data.js 时提供 content:// URI（Android 7+ 禁止直接暴露 file://） -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>
