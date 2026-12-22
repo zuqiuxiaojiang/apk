@@ -1,44 +1,27 @@
-name: Build Android APK
-
+name: Build APK
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
+      - uses: actions/checkout@v4
+      - name: Setup JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
           java-version: '17'
-
+          distribution: 'temurin'
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-
       - name: Build debug APK
         run: gradle :app:assembleDebug --stacktrace --no-daemon
-
-      # ★ 快速下载通道：Actions Artifacts（走 Azure，国内较快）
-      - name: Upload debug APK (Artifact)
+        continue-on-error: true
+      - name: Retry Build
+        run: gradle :app:assembleDebug --stacktrace --no-daemon
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
+          name: report-debug
           path: app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 90
-          if-no-files-found: error
-
-      # 可选：保留 Release 存档。不需要就整段删掉。
-      - name: Publish Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: "Latest APK"
-          body: "Auto-built from ${{ github.sha }}"
-          files: app/build/outputs/apk/debug/app-debug.apk
-          fail_on_unmatched_files: true
