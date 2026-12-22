@@ -14,6 +14,23 @@
 <link rel="stylesheet" href="styles.css">
 <script src="config.js"></script>
 <script src="data.js"></script>
+<style>
+.app-bar{position:fixed;right:12px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:9998}
+.app-bar-btn{border:0;border-radius:22px;padding:10px 16px;font-size:14px;color:#fff;
+  background:#2d6cdf;box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:pointer}
+.app-bar-btn:active{opacity:.8}
+.app-toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);z-index:9999;
+  background:rgba(0,0,0,.82);color:#fff;padding:8px 18px;border-radius:18px;font-size:14px;
+  opacity:0;transition:opacity .3s;pointer-events:none}
+.ed-card{width:96%;max-width:680px;max-height:90vh;overflow:hidden;display:flex;flex-direction:column}
+.ed-scroll{overflow:auto;flex:1;border-radius:8px;background:rgba(255,255,255,.05)}
+.ed-table{width:100%;border-collapse:collapse;font-size:12px}
+.ed-table th,.ed-table td{border:1px solid rgba(255,255,255,.18);padding:2px;white-space:nowrap}
+.ed-table th{position:sticky;top:0;background:#1b2b45;padding:6px 4px}
+.ed-table input{width:62px;background:transparent;border:0;color:inherit;font-size:12px;padding:4px}
+.ed-del{border:0;background:#c0392b;color:#fff;border-radius:6px;padding:4px 8px;cursor:pointer}
+.ed-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:12px}
+</style>
 </head>
 <body>
 <div id="app"></div>
@@ -404,15 +421,140 @@ function renderAll(data) {
 }
 
 /* ============================================================
- *  第七部分：启动
+ *  第七部分：本地数据 / 安卓桥接 / 编辑器 / 导入导出
+ * ============================================================ */
+let CURRENT_DATA = (typeof PRODUCTION_DATA !== 'undefined' && Array.isArray(PRODUCTION_DATA))
+  ? PRODUCTION_DATA.map(r => Object.assign({}, r)) : [];
+const FIELDS = ['日期','班组','类型','蒸汽消耗','糖浆加量','水消耗','电消耗','水分'];
+const NUM_FIELDS = ['蒸汽消耗','糖浆加量','水消耗','电消耗','水分'];
+
+function bridgeReady() { return (typeof AndroidBridge !== 'undefined' && AndroidBridge); }
+
+function loadFromAndroid() {
+  if (!bridgeReady()) return;
+  try {
+    const saved = AndroidBridge.loadData();
+    if (saved) {
+      const arr = JSON.parse(saved);
+      if (Array.isArray(arr) && arr.length) CURRENT_DATA = arr;
+    }
+  } catch (e) { console.error('读取本地数据失败', e); }
+}
+
+function saveToAndroid(silent) {
+  if (!bridgeReady()) { if (!silent) alert('当前不在 App 内，编辑不会被保存。'); return false; }
+  try {
+    AndroidBridge.saveData(JSON.stringify(CURRENT_DATA));
+    if (!silent) toast('已保存到手机');
+    return true;
+  } catch (e) { if (!silent) alert('保存失败：' + e); return false; }
+}
+
+function exportToAndroid() {
+  if (!bridgeReady()) { alert('导出功能需在 App 内使用。'); return; }
+  saveToAndroid(true);
+  AndroidBridge.exportData();
+}
+function importFromAndroid() {
+  if (!bridgeReady()) { alert('导入功能需在 App 内使用。'); return; }
+  AndroidBridge.importData();
+}
+window.onImported = function(arr) {
+  if (!Array.isArray(arr)) return;
+  CURRENT_DATA = arr;
+  saveToAndroid(true);
+  closeEditor();
+  renderAll(CURRENT_DATA);
+  toast('导入成功，共 ' + arr.length + ' 条');
+};
+
+function toast(msg) {
+  let t = document.getElementById('__toast');
+  if (!t) { t = document.createElement('div'); t.id = '__toast'; t.className = 'app-toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.style.opacity = '1';
+  clearTimeout(t.__t); t.__t = setTimeout(() => { t.style.opacity = '0'; }, 1600);
+}
+
+function renderToolbar() {
+  if (document.getElementById('__bar')) return;
+  const bar = document.createElement('div');
+  bar.id = '__bar'; bar.className = 'app-bar';
+  bar.innerHTML =
+    '<button class="app-bar-btn" data-act="edit">编辑数据</button>' +
+    '<button class="app-bar-btn" data-act="export">导出数据</button>' +
+    '<button class="app-bar-btn" data-act="import">导入数据</button>';
+  bar.querySelector('[data-act=edit]').onclick = openEditor;
+  bar.querySelector('[data-act=export]').onclick = exportToAndroid;
+  bar.querySelector('[data-act=import]').onclick = importFromAndroid;
+  document.body.appendChild(bar);
+}
+
+function openEditor() {
+  let ov = document.getElementById('__editor');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = '__editor'; ov.className = 'pw-overlay';
+    document.body.appendChild(ov);
+  }
+  ov.style.display = 'flex';
+  drawEditor();
+}
+function closeEditor() {
+  const ov = document.getElementById('__editor');
+  if (ov) ov.style.display = 'none';
+}
+function drawEditor() {
+  const ov = document.getElementById('__editor');
+  const rows = CURRENT_DATA.map((r, i) => {
+    const tds = FIELDS.map(f => {
+      const raw = (r[f] === null || r[f] === undefined) ? '' : String(r[f]);
+      const val = raw.replace(/"/g, '&quot;');
+      return '<td><input data-i="' + i + '" data-f="' + f + '" value="' + val + '"></td>';
+    }).join('');
+    return '<tr>' + tds + '<td><button class="ed-del" data-del="' + i + '">删</button></td></tr>';
+  }).join('');
+  ov.innerHTML =
+    '<div class="pw-card ed-card">' +
+      '<h2 class="pw-title">编辑数据（' + CURRENT_DATA.length + ' 条）</h2>' +
+      '<div class="ed-scroll"><table class="ed-table"><thead><tr>' +
+        FIELDS.map(f => '<th>' + f + '</th>').join('') + '<th>操作</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="ed-actions">' +
+        '<button class="pw-btn pw-btn-ghost" data-ed="cancel">关闭</button>' +
+        '<button class="pw-btn pw-btn-ghost" data-ed="add">新增一行</button>' +
+        '<button class="pw-btn pw-btn-primary" data-ed="save">保存并重算</button>' +
+      '</div>' +
+    '</div>';
+  ov.querySelector('[data-ed=cancel]').onclick = closeEditor;
+  ov.querySelector('[data-ed=add]').onclick = () => { CURRENT_DATA.push({ 班组: REPORT_CONFIG.teams[0] || '', 类型: '正常班' }); drawEditor(); };
+  ov.querySelectorAll('.ed-del').forEach(b => b.onclick = () => { CURRENT_DATA.splice(+b.dataset.del, 1); drawEditor(); });
+  ov.querySelectorAll('.ed-table input').forEach(inp => inp.onchange = () => {
+    const i = +inp.dataset.i, f = inp.dataset.f, v = inp.value.trim();
+    if (NUM_FIELDS.includes(f)) {
+      const n = cleanNumber(v);
+      CURRENT_DATA[i][f] = (v === '') ? '' : (n !== null ? n : v);
+    } else {
+      CURRENT_DATA[i][f] = v;
+    }
+  });
+  ov.querySelector('[data-ed=save]').onclick = () => {
+    saveToAndroid();
+    closeEditor();
+    renderAll(CURRENT_DATA);
+  };
+}
+
+/* ============================================================
+ *  第八部分：启动
  * ============================================================ */
 showPasswordGate().then(() => {
-  if (typeof PRODUCTION_DATA === 'undefined') {
+  loadFromAndroid();
+  if (!CURRENT_DATA.length) {
     document.getElementById('app').textContent =
-      '❌ data.js 未加载或格式错误，请打开 F12 控制台查看报错。';
-  } else {
-    renderAll(PRODUCTION_DATA);
+      '暂无数据。点击右下角"编辑数据"新增记录，保存后自动统计。';
   }
+  renderAll(CURRENT_DATA);
+  renderToolbar();
 });
 </script>
 </body>
