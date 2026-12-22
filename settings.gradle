@@ -1,8 +1,5 @@
-rootProject.name = "天使之翼报表"
-include ':app'
-
-// ★ 关键：AGP 等 Gradle 插件必须从 pluginManagement 里解析
-// 只写在 build.gradle 的 allprojects.repositories 里，插件是找不到的
+// ★ pluginManagement 必须是本文件的第一个块，
+//   放在 include 之后会报 "must appear before any other statements"
 pluginManagement {
     repositories {
         google()
@@ -10,6 +7,9 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+
+rootProject.name = "天使之翼报表"
+include ':app'
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
