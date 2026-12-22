@@ -6,6 +6,10 @@
 #    · 手动在 Actions 页面点 "Run workflow"
 #  产物：编译成功后在 Actions 运行页的 Artifacts 里下载
 #        debug APK（app-debug.apk），可直接装到安卓手机
+#
+#  ★ 说明：不用 android-actions/setup-android@v3，
+#    它在最新 cmdline-tools 下装已废弃的 'tools' 包会报错
+#    (Failed to find package 'tools')。这里改为手动装 SDK，更稳。
 # ============================================================
 
 name: Build Android APK
@@ -19,6 +23,12 @@ on:
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:   # 允许手动触发
+
+env:
+  ANDROID_SDK_ROOT: ${{ github.workspace }}/android-sdk
+  ANDROID_HOME: ${{ github.workspace }}/android-sdk
+  COMPILE_SDK: '34'
+  BUILD_TOOLS: '34.0.0'
 
 jobs:
   build:
@@ -36,15 +46,53 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      # 3. 配置 Android SDK
-      - name: 设置 Android SDK
-        uses: android-actions/setup-android@v3
+      # 3. 手动安装 Android SDK（避开 setup-android 的 tools 包问题）
+      - name: 安装 Android SDK（cmdline-tools + platform + build-tools）
+        shell: bash
+        run: |
+          set -e
+          export ANDROID_SDK_ROOT="$GITHUB_WORKSPACE/android-sdk"
+          export ANDROID_HOME="$ANDROID_SDK_ROOT"
+          export PATH="$PATH:$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/platform-tools"
 
-      # 4. 给 gradlew 加执行权限
+          echo "=== 下载 cmdline-tools ==="
+          mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools"
+          curl -sSL -o /tmp/cmdtools.zip \
+            "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+          unzip -q /tmp/cmdtools.zip -d "$ANDROID_SDK_ROOT/cmdline-tools"
+          mv "$ANDROID_SDK_ROOT/cmdline-tools/cmdline-tools" "$ANDROID_SDK_ROOT/cmdline-tools/latest"
+
+          echo "=== 接受许可 ==="
+          yes | sdkmanager --sdk_root="$ANDROID_SDK_ROOT" --licenses || true
+
+          echo "=== 安装 platform-tools / platforms;android-34 / build-tools;34.0.0 ==="
+          sdkmanager --sdk_root="$ANDROID_SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-${COMPILE_SDK}" \
+            "build-tools;${BUILD_TOOLS}"
+
+          echo "=== SDK 安装完成 ==="
+          sdkmanager --sdk_root="$ANDROID_SDK_ROOT" --list_installed || true
+
+          # 写到 GITHUB_ENV 供后续步骤使用
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+
+      # 4. 生成 local.properties（指向 SDK 路径）
+      - name: 写入 local.properties
+        shell: bash
+        run: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          echo "--- local.properties ---"
+          cat local.properties
+
+      # 5. 给 gradlew 加执行权限
       - name: 赋予 gradlew 执行权限
         run: chmod +x gradlew
 
-      # 5. 缓存 Gradle 依赖（加速后续编译）
+      # 6. 缓存 Gradle 依赖（加速后续编译）
       - name: 缓存 Gradle
         uses: actions/cache@v4
         with:
@@ -55,16 +103,16 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      # 6. 编译 debug APK
+      # 7. 编译 debug APK
       - name: 编译 Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
-      # 7. （可选）编译 release APK（未签名，仅测试用）
+      # 8. （可选）编译 release APK（未签名，仅测试用）
       - name: 编译 Release APK（未签名）
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
         continue-on-error: true
 
-      # 8. 上传 APK 产物
+      # 9. 上传 APK 产物
       - name: 上传 Debug APK
         uses: actions/upload-artifact@v4
         with:
