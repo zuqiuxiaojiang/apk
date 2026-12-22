@@ -1,3 +1,14 @@
+// 顶层构建文件：这里只做全局配置，具体模块配置在 app/build.gradle
+// 使用 Gradle 的 plugin DSL，配合较新的 Android Gradle Plugin
+
 plugins {
-    id 'com.android.application' version '8.5.2' apply false
+    id 'com.android.application' version '8.1.4' apply false
+}
+
+// 所有子模块共用的仓库配置
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
 }
