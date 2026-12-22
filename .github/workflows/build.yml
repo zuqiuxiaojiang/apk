@@ -120,13 +120,15 @@ jobs:
       - name: 编译 Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
         env:
-          GRADLE_OPTS: "-Xmx2048m -XX:+HeapDumpOnOutOfMemoryError"
+          JAVA_OPTS: "-Xmx2048m"
+          GRADLE_OPTS: ""
 
       # 8. （可选）编译 release APK（未签名，仅测试用）
       - name: 编译 Release APK（未签名）
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
         env:
-          GRADLE_OPTS: "-Xmx2048m"
+          JAVA_OPTS: "-Xmx2048m"
+          GRADLE_OPTS: ""
         continue-on-error: true
 
       # 9. 上传 APK 产物
