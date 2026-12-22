@@ -88,6 +88,19 @@ jobs:
           echo "--- local.properties ---"
           cat local.properties
 
+      # ★ 兜底：强制覆盖 gradle.properties，防止 jvmargs 被写坏导致 "--Xmx64m" 报错
+      - name: 规范化 gradle.properties
+        run: |
+          printf '%s\n' \
+            'android.useAndroidX=true' \
+            'android.enableJetifier=true' \
+            'org.gradle.caching=true' \
+            'android.nonTransitiveRClass=true' \
+            'org.gradle.parallel=true' \
+            > gradle.properties
+          echo "--- gradle.properties ---"
+          cat gradle.properties
+
       # 5. 给 gradlew 加执行权限
       - name: 赋予 gradlew 执行权限
         run: chmod +x gradlew
@@ -106,10 +119,14 @@ jobs:
       # 7. 编译 debug APK
       - name: 编译 Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        env:
+          GRADLE_OPTS: "-Xmx2048m -XX:+HeapDumpOnOutOfMemoryError"
 
       # 8. （可选）编译 release APK（未签名，仅测试用）
       - name: 编译 Release APK（未签名）
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+        env:
+          GRADLE_OPTS: "-Xmx2048m"
         continue-on-error: true
 
       # 9. 上传 APK 产物
