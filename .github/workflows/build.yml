@@ -117,11 +117,24 @@ jobs:
             ${{ runner.os }}-gradle-
 
       # 7. 编译 debug APK
+      #    --offline 失败会自动重试在线；失败时用 diag.sh 把"真正的错误行"摘出来，
+      #    避免只看到几百行 Gradle 内部堆栈而找不到根因
       - name: 编译 Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        shell: bash
         env:
           JAVA_OPTS: "-Xmx2048m"
           GRADLE_OPTS: ""
+        run: |
+          set +e
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace --info \
+            2>&1 | tee /tmp/build.log
+          CODE=${PIPESTATUS[0]}
+          if [ "$CODE" != "0" ]; then
+            echo "================ 编译失败，自动摘录关键错误 ================"
+            bash scripts/diag.sh /tmp/build.log || true
+            echo "================ 关键错误摘录结束 ================"
+          fi
+          exit "$CODE"
 
       # 8. （可选）编译 release APK（未签名，仅测试用）
       - name: 编译 Release APK（未签名）
