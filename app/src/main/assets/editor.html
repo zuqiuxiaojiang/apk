@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+<title>数据管理 · 生产消耗报表</title>
+<meta http-equiv="cache-control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="pragma" content="no-cache">
+<meta http-equiv="expires" content="0">
+<link rel="stylesheet" href="styles.css">
+<style>
+/* ===== 编辑器专属样式（不侵入 styles.css） ===== */
+.ed-wrap { padding: 10px 12px 80px; max-width: 1100px; margin: 0 auto; }
+.ed-bar { position: sticky; top: 0; z-index: 20; background: #fff;
+  border-bottom: 1px solid #e5e7eb; padding: 8px 0; }
+.ed-bar-inner { display:flex; flex-wrap:wrap; gap:6px; align-items:center; max-width:1100px; margin:0 auto; padding:0 12px; }
+.ed-btn { font-size:13px; padding:6px 10px; border:1px solid #d1d5db; background:#f9fafb;
+  border-radius:6px; cursor:pointer; color:#111827; line-height:1.2; }
+.ed-btn:active { background:#e5e7eb; }
+.ed-btn.primary { background:#3b82f6; color:#fff; border-color:#3b82f6; }
+.ed-btn.danger { background:#ef4444; color:#fff; border-color:#ef4444; }
+.ed-btn.warn { background:#f59e0b; color:#fff; border-color:#f59e0b; }
+.ed-btn.ghost { background:#fff; }
+.ed-spacer { flex:1 1 auto; }
+.ed-tip { font-size:12px; color:#6b7280; padding:6px 0; }
+.ed-stat { font-size:12px; color:#374151; background:#f3f4f6; border-radius:10px; padding:3px 8px; }
+
+.ed-list { width:100%; border-collapse:collapse; font-size:13px; }
+.ed-list th, .ed-list td { border:1px solid #e5e7eb; padding:5px 4px; text-align:center; white-space:nowrap; }
+.ed-list th { background:#f3f4f6; font-weight:600; position:sticky; top:46px; z-index:10; }
+.ed-list td.act { white-space:nowrap; }
+.ed-list tr.repair { background:#fff7ed; }
+.ed-list tr:nth-child(even) { background:#fafafa; }
+.ed-list tr.repair:nth-child(even) { background:#fff3e0; }
+.ed-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+.ed-mini { font-size:11px; padding:3px 6px; border-radius:4px; border:1px solid #d1d5db; background:#fff; cursor:pointer; }
+.ed-mini.del { color:#ef4444; border-color:#fecaca; }
+.ed-empty { text-align:center; color:#9ca3af; padding:30px 0; font-size:14px; }
+
+/* 编辑弹窗 */
+.ed-mask { position:fixed; inset:0; background:rgba(0,0,0,.4); display:flex;
+  align-items:flex-end; justify-content:center; z-index:100; }
+.ed-mask.center { align-items:center; padding:16px; }
+.ed-dialog { background:#fff; width:100%; max-width:460px; border-radius:14px 14px 0 0;
+  padding:14px 14px 20px; max-height:88vh; overflow:auto; }
+.ed-mask.center .ed-dialog { border-radius:14px; }
+.ed-dialog h3 { margin:2px 0 10px; font-size:16px; text-align:center; }
+.ed-field { margin-bottom:9px; }
+.ed-field label { display:block; font-size:12px; color:#4b5563; margin-bottom:3px; }
+.ed-field input, .ed-field select { width:100%; box-sizing:border-box; font-size:15px;
+  padding:7px 8px; border:1px solid #d1d5db; border-radius:6px; background:#fff; color:#111827; }
+.ed-field .hint { font-size:11px; color:#9ca3af; margin-top:2px; }
+.ed-row2 { display:flex; gap:8px; }
+.ed-row2 > * { flex:1; }
+.ed-actions { display:flex; gap:8px; margin-top:12px; }
+.ed-actions .ed-btn { flex:1; padding:9px; font-size:14px; }
+.ed-msg { font-size:12px; margin-top:8px; padding:6px 8px; border-radius:6px; display:none; }
+.ed-msg.ok { background:#dcfce7; color:#166534; display:block; }
+.ed-msg.err { background:#fee2e2; color:#991b1b; display:block; }
+.ed-msg.info { background:#dbeafe; color:#1e40af; display:block; }
+
+/* 导入文本域 */
+.ed-area { width:100%; box-sizing:border-box; height:180px; font-size:12px; font-family:menlo,consolas,monospace;
+  border:1px solid #d1d5db; border-radius:6px; padding:8px; }
+.ed-radio { display:flex; gap:10px; font-size:13px; margin:8px 0; }
+.ed-radio label { display:flex; align-items:center; gap:4px; cursor:pointer; }
+.ed-back { font-size:13px; color:#3b82f6; text-decoration:none; }
+.file-hidden { display:none; }
+.ed-quick { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
+.ed-quick span { font-size:11px; background:#f3f4f6; border:1px solid #e5e7eb; border-radius:8px; padding:2px 6px; cursor:pointer; }
+</style>
+</head>
+<body>
+<div class="ed-wrap">
+
+  <div class="ed-bar">
+    <div class="ed-bar-inner">
+      <a class="ed-back" href="index.html">← 返回报表</a>
+      <span class="ed-stat" id="stat">共 0 条</span>
+      <span class="ed-spacer"></span>
+      <button class="ed-btn primary" id="btnAdd">＋ 新增</button>
+      <button class="ed-btn" id="btnImport">📥 导入</button>
+      <button class="ed-btn" id="btnExport">📤 导出</button>
+      <button class="ed-btn ghost" id="btnReset">↺ 复位</button>
+    </div>
+  </div>
+
+  <p class="ed-tip">
+    改动先存在本机（localStorage），点「💾 保存」才写入。<b>导出 data.js</b> 格式与工程里的一致，可直接覆盖 <code>data.js</code> 重新打包，也可再次导入。
+  </p>
+
+  <div class="ed-scroll">
+    <table class="ed-list">
+      <thead>
+        <tr>
+          <th>日期</th><th>班组</th><th>类型</th>
+          <th>蒸汽</th><th>糖浆</th><th>水</th><th>电</th><th>水分</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <div id="emptyTip" class="ed-empty" style="display:none">暂无记录，点右上角「＋ 新增」开始录入</div>
+
+  <div style="margin-top:12px; display:flex; gap:8px;">
+    <button class="ed-btn primary" id="btnSave" style="flex:1">💾 保存到本机</button>
+    <button class="ed-btn danger" id="btnClear">🗑 清空全部</button>
+  </div>
+</div>
+
+<!-- ===== 编辑弹窗 ===== -->
+<div class="ed-mask" id="editMask" style="display:none">
+  <div class="ed-dialog">
+    <h3 id="editTitle">新增记录</h3>
+    <div class="ed-field">
+      <label>日期</label>
+      <input type="date" id="f日期">
+      <div class="ed-quick" id="quickDate">
+        <span data-d="0">今天</span><span data-d="-1">昨天</span><span data-d="1">明天</span>
+      </div>
+    </div>
+    <div class="ed-row2">
+      <div class="ed-field">
+        <label>班组</label>
+        <select id="f班组"></select>
+      </div>
+      <div class="ed-field">
+        <label>类型</label>
+        <select id="f类型">
+          <option value="正常">正常</option>
+          <option value="检维修">检维修</option>
+        </select>
+        <div class="hint">检维修：消耗留空</div>
+      </div>
+    </div>
+    <div class="ed-row2">
+      <div class="ed-field"><label>蒸汽消耗</label><input type="number" step="any" id="f蒸汽消耗" placeholder="如 248"></div>
+      <div class="ed-field"><label>糖浆加量</label><input type="number" step="any" id="f糖浆加量" placeholder="如 85"></div>
+    </div>
+    <div class="ed-row2">
+      <div class="ed-field"><label>水消耗</label><input type="number" step="any" id="f水消耗" placeholder="如 52.5"></div>
+      <div class="ed-field"><label>电消耗</label><input type="number" step="any" id="f电消耗" placeholder="如 8900"></div>
+    </div>
+    <div class="ed-field">
+      <label>水分（0=无料样，2=合格）</label>
+      <input type="number" step="any" id="f水分" placeholder="留空=不判定">
+      <div class="hint">123标准：2合格 / &lt;2偏干 / &gt;2偏潮；0 表示无料样</div>
+    </div>
+    <div class="ed-msg" id="editMsg"></div>
+    <div class="ed-actions">
+      <button class="ed-btn ghost" id="btnEditCancel">取消</button>
+      <button class="ed-btn primary" id="btnEditSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 导出弹窗 ===== -->
+<div class="ed-mask center" id="expMask" style="display:none">
+  <div class="ed-dialog">
+    <h3>导出数据</h3>
+    <p class="ed-tip">data.js 格式可直接覆盖工程文件；JSON 便于交换与备份。</p>
+    <div class="ed-actions" style="flex-direction:column">
+      <button class="ed-btn primary" id="btnDoExportJS">📄 导出 data.js（兼容格式）</button>
+      <button class="ed-btn" id="btnDoExportJSON">{ } 导出 JSON</button>
+      <button class="ed-btn ghost" id="btnExpCopy">📋 复制 data.js 到剪贴板</button>
+      <button class="ed-btn ghost" id="btnExpCancel">关闭</button>
+    </div>
+    <div class="ed-msg" id="expMsg"></div>
+  </div>
+</div>
+
+<!-- ===== 导入弹窗 ===== -->
+<div class="ed-mask center" id="impMask" style="display:none">
+  <div class="ed-dialog">
+    <h3>导入数据</h3>
+    <p class="ed-tip">
+      支持 <b>data.js</b>（const PRODUCTION_DATA = [...]）、<b>JSON 数组</b>。
+      可选择「选文件」或「粘贴文本」。
+    </p>
+    <input type="file" id="fileInput" accept=".js,.json,.txt,text/javascript,application/json" class="file-hidden">
+    <div style="display:flex; gap:8px; margin-bottom:8px;">
+      <button class="ed-btn primary" id="btnPickFile" style="flex:1">📎 选择文件</button>
+      <button class="ed-btn ghost" id="btnPasteMode" style="flex:1">⌨ 粘贴文本</button>
+    </div>
+    <textarea class="ed-area" id="impText" placeholder="也可在此直接粘贴 data.js 或 JSON 内容…"></textarea>
+    <div class="ed-radio">
+      <label><input type="radio" name="impMode" value="replace" checked> 覆盖（清空后导入）</label>
+      <label><input type="radio" name="impMode" value="merge"> 合并（同日期+班组更新）</label>
+    </div>
+    <div class="ed-msg" id="impMsg"></div>
+    <div class="ed-actions">
+      <button class="ed-btn ghost" id="btnImpCancel">取消</button>
+      <button class="ed-btn primary" id="btnDoImport">确认导入</button>
+    </div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="data.js"></script>
+<script src="bridge.js"></script>
+<script>
+/* ============================================================
+ *  editor.html —— 编辑 / 导入 / 导出 交互
+ * ============================================================ */
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var DB = window.DataBridge;
+  var editIndex = -1;   // -1 = 新增，>=0 = 编辑第几条
+  var teams = (typeof REPORT_CONFIG !== 'undefined' && REPORT_CONFIG.teams) ? REPORT_CONFIG.teams : ['甲班','乙班','丙班','丁班'];
+
+  function msg(el, text, type) {
+    el.className = 'ed-msg ' + (type || 'info');
+    el.textContent = text || '';
+    if (!text) el.className = 'ed-msg';
+  }
+  function val(id) { return $(id).value.trim(); }
+  function numOrNull(id) {
+    var v = $(id).value.trim();
+    if (v === '') return null;
+    var n = parseFloat(v);
+    return isNaN(n) ? null : n;
+  }
+
+  /* ---------- 列表渲染 ---------- */
+  function render() {
+    var rows = DB.getData();
+    var tb = $('tbody');
+    tb.innerHTML = '';
+    var html = [];
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var isRepair = r.类型 === '检维修';
+      html.push('<tr class="' + (isRepair ? 'repair' : '') + '">' +
+        '<td>' + esc(r.日期) + '</td>' +
+        '<td>' + esc(r.班组) + '</td>' +
+        '<td>' + (isRepair ? '🛠检维修' : '✅正常') + '</td>' +
+        '<td>' + fmt(r.蒸汽消耗) + '</td>' +
+        '<td>' + fmt(r.糖浆加量) + '</td>' +
+        '<td>' + fmt(r.水消耗) + '</td>' +
+        '<td>' + fmt(r.电消耗) + '</td>' +
+        '<td>' + waterTxt(r.水分) + '</td>' +
+        '<td class="act">' +
+          '<button class="ed-mini" data-act="up" data-i="' + i + '">↑</button> ' +
+          '<button class="ed-mini" data-act="dn" data-i="' + i + '">↓</button> ' +
+          '<button class="ed-mini" data-act="edit" data-i="' + i + '">改</button> ' +
+          '<button class="ed-mini del" data-act="del" data-i="' + i + '">删</button>' +
+        '</td></tr>');
+    }
+    tb.innerHTML = html.join('');
+    var s = DB.stats();
+    var t = [];
+    for (var k in s.teams) if (s.teams.hasOwnProperty(k)) t.push(k + ':' + s.teams[k]);
+    $('stat').textContent = '共 ' + s.total + ' 条' + (t.length ? '（' + t.join(' ') + '）' : '');
+    $('emptyTip').style.display = rows.length ? 'none' : 'block';
+  }
+
+  function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
+  function fmt(v) { return (v === null || v === undefined || v === '') ? '-' : String(v); }
+  function waterTxt(v) {
+    if (v === null || v === undefined || v === '') return '-';
+    if (v === 0) return '🈚️0';
+    if (v === 2) return '👌2';
+    return v < 2 ? '🍂' + v : '💦' + v;
+  }
+
+  // 列表按钮事件委托
+  $('tbody').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-act]');
+    if (!b) return;
+    var i = parseInt(b.getAttribute('data-i'), 10);
+    var act = b.getAttribute('data-act');
+    var rows = DB.getData();
+    if (act === 'edit') { openEdit(i); }
+    else if (act === 'del') {
+      if (confirm('确认删除 ' + rows[i].日期 + ' ' + rows[i].班组 + ' 这条记录？')) {
+        DB.deleteRecord(i); render();
+      }
+    } else if (act === 'up' && i > 0) { swap(i, i - 1); }
+    else if (act === 'dn' && i < rows.length - 1) { swap(i, i + 1); }
+  });
+
+  function swap(a, b) {
+    var rows = DB.getData();
+    var t = rows[a]; rows[a] = rows[b]; rows[b] = t;
+    // 直接重写：借助 clearAll + addRecord
+    DB.clearAll();
+    rows.forEach(function (r) { DB.addRecord(r); });
+    render();
+  }
+
+  /* ---------- 编辑弹窗 ---------- */
+  function openEdit(idx) {
+    editIndex = idx;
+    var sel = $('f班组');
+    sel.innerHTML = teams.map(function (t) { return '<option>' + t + '</option>'; }).join('');
+    if (idx >= 0) {
+      var r = DB.getData()[idx];
+      $('editTitle').textContent = '编辑记录';
+      $('f日期').value = r.日期 || '';
+      sel.value = r.班组 || teams[0];
+      $('f类型').value = r.类型 || '正常';
+      $('f蒸汽消耗').value = r.蒸汽消耗 === null ? '' : r.蒸汽消耗;
+      $('f糖浆加量').value = r.糖浆加量 === null ? '' : r.糖浆加量;
+      $('f水消耗').value = r.水消耗 === null ? '' : r.水消耗;
+      $('f电消耗').value = r.电消耗 === null ? '' : r.电消耗;
+      $('f水分').value = r.水分 === null ? '' : r.水分;
+    } else {
+      $('editTitle').textContent = '新增记录';
+      var d = new Date();
+      $('f日期').value = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+      sel.value = teams[0];
+      $('f类型').value = '正常';
+      ['f蒸汽消耗','f糖浆加量','f水消耗','f电消耗','f水分'].forEach(function (id) { $(id).value = ''; });
+    }
+    msg($('editMsg'), '');
+    $('editMask').style.display = 'flex';
+  }
+
+  function closeEdit() { $('editMask').style.display = 'none'; }
+
+  $('btnAdd').addEventListener('click', function () { openEdit(-1); });
+  $('btnEditCancel').addEventListener('click', closeEdit);
+  $('editMask').addEventListener('click', function (e) { if (e.target === $('editMask')) closeEdit(); });
+
+  // 类型切换：检维修自动清空消耗
+  $('f类型').addEventListener('change', function () {
+    if (this.value === '检维修') {
+      ['f蒸汽消耗','f糖浆加量','f水消耗','f电消耗'].forEach(function (id) { $(id).value = ''; });
+    }
+  });
+
+  // 日期快捷
+  $('quickDate').addEventListener('click', function (e) {
+    var s = e.target.getAttribute('data-d');
+    if (!s) return;
+    var d = new Date();
+    d.setDate(d.getDate() + parseInt(s, 10));
+    $('f日期').value = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  });
+
+  $('btnEditSave').addEventListener('click', function () {
+    var rec = {
+      日期: val('f日期'),
+      班组: val('f班组'),
+      类型: val('f类型'),
+      蒸汽消耗: numOrNull('f蒸汽消耗'),
+      糖浆加量: numOrNull('f糖浆加量'),
+      水消耗: numOrNull('f水消耗'),
+      电消耗: numOrNull('f电消耗'),
+      水分: numOrNull('f水分')
+    };
+    if (!rec.日期) { msg($('editMsg'), '请填写日期', 'err'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(rec.日期)) { msg($('editMsg'), '日期格式应为 YYYY-MM-DD', 'err'); return; }
+    if (!rec.班组) { msg($('editMsg'), '请选择班组', 'err'); return; }
+    if (rec.类型 === '正常') {
+      if (rec.蒸汽消耗 === null && rec.糖浆加量 === null && rec.水消耗 === null && rec.电消耗 === null) {
+        msg($('editMsg'), '正常班至少要填一项消耗，否则请改为检维修', 'err'); return;
+      }
+    }
+    if (editIndex >= 0) DB.updateRecord(editIndex, rec);
+    else DB.addRecord(rec);
+    DB.persist();
+    closeEdit();
+    render();
+  });
+
+  /* ---------- 保存 / 清空 / 复位 ---------- */
+  $('btnSave').addEventListener('click', function () {
+    var ok = DB.persist();
+    alert(ok ? '✅ 已保存到本机，返回报表即可看到最新统计' : '❌ 保存失败（本地存储不可用）');
+  });
+
+  $('btnClear').addEventListener('click', function () {
+    if (confirm('确认清空全部记录？此操作不可撤销（建议先导出备份）')) {
+      DB.clearAll(); render();
+    }
+  });
+
+  $('btnReset').addEventListener('click', function () {
+    if (confirm('恢复成出厂自带的 data.js 数据？当前改动会被覆盖')) {
+      var n = DB.resetToFactory();
+      render();
+      alert('已恢复出厂数据，共 ' + n + ' 条');
+    }
+  });
+
+  /* ---------- 导出 ---------- */
+  $('btnExport').addEventListener('click', function () {
+    msg($('expMsg'), '');
+    $('expMask').style.display = 'flex';
+  });
+  $('btnExpCancel').addEventListener('click', function () { $('expMask').style.display = 'none'; });
+  $('expMask').addEventListener('click', function (e) { if (e.target === $('expMask')) this.style.display = 'none'; });
+
+  function download(filename, text, mime) {
+    try {
+      var blob = new Blob([text], { type: (mime || 'text/plain') + ';charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 300);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  $('btnDoExportJS').addEventListener('click', function () {
+    var txt = DB.exportJS();
+    var ok = download('data.js', txt, 'text/javascript');
+    msg($('expMsg'), ok ? '✅ 已导出 data.js（' + DB.stats().total + ' 条），可直接覆盖工程文件' : '导出失败', ok ? 'ok' : 'err');
+  });
+  $('btnDoExportJSON').addEventListener('click', function () {
+    var ok = download('data.json', DB.exportJSON(), 'application/json');
+    msg($('expMsg'), ok ? '✅ 已导出 data.json' : '导出失败', ok ? 'ok' : 'err');
+  });
+  $('btnExpCopy').addEventListener('click', function () {
+    var txt = DB.exportJS();
+    var done = function (ok) { msg($('expMsg'), ok ? '✅ 已复制，可粘贴到工程 data.js' : '复制失败，请改用导出文件', ok ? 'ok' : 'err'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { done(true); }, function () { fallbackCopy(txt, done); });
+    } else fallbackCopy(txt, done);
+  });
+  function fallbackCopy(txt, cb) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var r = document.execCommand('copy');
+      document.body.removeChild(ta); cb(r);
+    } catch (e) { cb(false); }
+  }
+
+  /* ---------- 导入 ---------- */
+  $('btnImport').addEventListener('click', function () {
+    msg($('impMsg'), '');
+    $('impMask').style.display = 'flex';
+  });
+  $('btnImpCancel').addEventListener('click', function () { $('impMask').style.display = 'none'; });
+  $('impMask').addEventListener('click', function (e) { if (e.target === $('impMask')) this.style.display = 'none'; });
+
+  $('btnPickFile').addEventListener('click', function () { $('fileInput').click(); });
+  $('fileInput').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () { $('impText').value = String(rd.result || ''); msg($('impMsg'), '已读取 ' + f.name + '，点「确认导入」', 'info'); };
+    rd.onerror = function () { msg($('impMsg'), '文件读取失败', 'err'); };
+    rd.readAsText(f, 'UTF-8');
+  });
+  $('btnPasteMode').addEventListener('click', function () { $('impText').focus(); });
+
+  $('btnDoImport').addEventListener('click', function () {
+    var txt = $('impText').value;
+    var mode = (document.querySelector('input[name="impMode"]:checked') || {}).value || 'replace';
+    if (!txt.trim()) { msg($('impMsg'), '请先选择文件或粘贴内容', 'err'); return; }
+    try {
+      var r = DB.importText(txt, mode);
+      var s = '✅ 导入成功：' + (r.mode === 'merge'
+        ? ('新增 ' + r.added + ' 条，更新 ' + r.updated + ' 条')
+        : ('共 ' + r.total + ' 条'));
+      if (r.skipped) s += '（跳过 ' + r.skipped + ' 条无效）';
+      msg($('impMsg'), s, 'ok');
+      render();
+      setTimeout(function () { $('impMask').style.display = 'none'; $('impText').value = ''; }, 800);
+    } catch (err) {
+      msg($('impMsg'), '❌ ' + (err && err.message ? err.message : '解析失败'), 'err');
+    }
+  });
+
+  /* ---------- 启动 ---------- */
+  render();
+})();
+</script>
+</body>
+</html>
