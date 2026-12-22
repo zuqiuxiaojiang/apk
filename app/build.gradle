@@ -1,22 +1,51 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+}
+
 android {
-    namespace 'com.report.app'
+    namespace 'com.angelwing.report'
     compileSdk 34
+
     defaultConfig {
-        applicationId "com.report.app"
+        applicationId "com.angelwing.report"
         minSdk 21
         targetSdk 34
-        versionCode 2
-        versionName "1.1"
+        versionCode 1
+        versionName "1.0"
+
+        // 仅中文应用，保留默认资源即可
+        resourceConfigurations += ["zh", "zh-rCN"]
     }
+
     buildTypes {
-        release { minifyEnabled false }
+        release {
+            // 关闭混淆：纯 WebView 壳，无需混淆，避免误伤
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
     }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    // 关闭无用的构建特性，加快云端编译
+    buildFeatures {
+        buildConfig false
+        aidl false
+        renderScript false
+        resValues false
+        shaders false
+    }
+
+    // 打包时忽略 APK 中无用的 assets 规则（保留全部网页资源）
+    aaptOptions {
+        noCompress "js", "html", "css"
+    }
 }
+
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.webkit:webkit:1.8.0'
 }
