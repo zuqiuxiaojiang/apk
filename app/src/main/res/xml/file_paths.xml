@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider 可分享的目录：缓存(分享用) + 外部专属目录(导出用) -->
+<paths>
+    <cache-path name="share" path="share/" />
+    <external-files-path name="exports" path="exports/" />
+    <files-path name="internal" path="." />
+</paths>
