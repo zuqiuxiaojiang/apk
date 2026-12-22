@@ -450,17 +450,47 @@ function saveToAndroid(silent) {
   } catch (e) { if (!silent) alert('保存失败：' + e); return false; }
 }
 
-function exportToAndroid() {
+/* 兼容两种格式解析：标准 JSON(report_backup.json) 与 JS 字面量(data.js) */
+function parseAnyData(text){
+  text = (text || '').trim();
+  if (!text) throw new Error('文件为空');
+  try { var a = JSON.parse(text); if (Array.isArray(a)) return a; } catch (e) {}
+  var s = text.indexOf('['); var en = text.lastIndexOf(']');
+  if (s === -1 || en === -1 || en < s) throw new Error('未找到数据数组');
+  var arr = new Function('return ' + text.slice(s, en + 1) + ';')();
+  if (!Array.isArray(arr)) throw new Error('数据不是数组');
+  return arr;
+}
+function jsStr(v){ return "'" + String(v).replace(/\\/g,'\\\\').replace(/'/g,"\\'") + "'"; }
+function buildDataJs(arr){
+  var rows = arr.map(function(r){
+    return '  { ' + FIELDS.map(function(f){
+      var v = r[f], out;
+      if (v === null || v === undefined || v === '') out = 'null';
+      else if (typeof v === 'number') out = String(v);
+      else out = jsStr(v);
+      return f + ': ' + out;
+    }).join(', ') + ' }';
+  });
+  return 'const PRODUCTION_DATA = [\n' + rows.join(',\n') + '\n];\n';
+}
+function exportToAndroid(fmt){
   if (!bridgeReady()) { alert('导出功能需在 App 内使用。'); return; }
   saveToAndroid(true);
-  AndroidBridge.exportData();
+  var text, name;
+  if (fmt === 'js') { text = buildDataJs(CURRENT_DATA); name = 'data.js'; }
+  else { text = JSON.stringify(CURRENT_DATA, null, 2); name = 'report_backup.json'; }
+  AndroidBridge.exportData(text, name);
 }
-function importFromAndroid() {
+function importFromAndroid(){
   if (!bridgeReady()) { alert('导入功能需在 App 内使用。'); return; }
   AndroidBridge.importData();
 }
-window.onImported = function(arr) {
-  if (!Array.isArray(arr)) return;
+window.onImportedText = function(text){
+  var arr;
+  try { arr = parseAnyData(text); }
+  catch (e) { alert('导入失败：无法识别文件（支持 report_backup.json 或 data.js）。\n' + e); return; }
+  if (!Array.isArray(arr)) { alert('导入失败：文件中没有数据数组'); return; }
   CURRENT_DATA = arr;
   saveToAndroid(true);
   closeEditor();
@@ -484,7 +514,10 @@ function renderToolbar() {
     '<button class="app-bar-btn" data-act="export">导出数据</button>' +
     '<button class="app-bar-btn" data-act="import">导入数据</button>';
   bar.querySelector('[data-act=edit]').onclick = openEditor;
-  bar.querySelector('[data-act=export]').onclick = exportToAndroid;
+  bar.querySelector('[data-act=export]').onclick = function(){
+  var asJson = confirm('选择导出格式：\n\n确定 = 备份格式 report_backup.json\n取消 = 网页格式 data.js（可直接覆盖 data.js）');
+  exportToAndroid(asJson ? 'json' : 'js');
+};
   bar.querySelector('[data-act=import]').onclick = importFromAndroid;
   document.body.appendChild(bar);
 }
