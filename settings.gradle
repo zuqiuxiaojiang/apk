@@ -1,2 +1,20 @@
 rootProject.name = "天使之翼报表"
 include ':app'
+
+// ★ 关键：AGP 等 Gradle 插件必须从 pluginManagement 里解析
+// 只写在 build.gradle 的 allprojects.repositories 里，插件是找不到的
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
