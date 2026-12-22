@@ -3,6 +3,8 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,8 +22,13 @@ jobs:
         continue-on-error: true
       - name: Retry Build
         run: gradle :app:assembleDebug --stacktrace --no-daemon
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: report-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          tag_name: latest
+          name: 生产消耗报表 最新版
+          body: 由 GitHub Actions 自动构建的最新安装包
+          files: app/build/outputs/apk/debug/app-debug.apk
+          make_latest: true
+          generate_release_notes: true
+          fail_on_unmatched_files: true
