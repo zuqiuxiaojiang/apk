@@ -37,32 +37,8 @@ import java.nio.charset.CharsetDecoder;
  *   2. WebChromeClient.onShowFileChooser —— 让 <input type="file"> 能调起系统文件选择器
  *   3. 导出：网页生成 data.js 文本 → 经 JS 接口写入 Downloads / 或走系统分享
  */
-import android.app.Activity;
-import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.net.Uri;
-import android.os.Build;
-import android.os.Bundle;
-import android.provider.OpenableColumns;
-import android.util.Log;
-import android.view.Window;
-import android.webkit.JavascriptInterface;
-import android.webkit.ValueCallback;
-import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
-import android.widget.Toast;
 
-import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.app.ActivityCompat;
 
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.nio.charset.Charset;
-import java.nio.charset.CharsetDecoder;
 
 /**
  * 主界面：WebView 壳。
@@ -160,6 +136,7 @@ public class MainActivity extends AppCompatActivity {
             if (filePathCallback != null) {
                 filePathCallback.onReceiveValue(null);
                 filePathCallback = null;
+            }
             }
         } catch (Exception ignored) {}
     }
