@@ -192,6 +192,22 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
+        /** 复制文本到系统剪贴板（WebView 里 navigator.clipboard 常失效，故提供原生实现） */
+        @JavascriptInterface
+        public boolean copyText(final String text) {
+            try {
+                android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm == null) return false;
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("data.js", text));
+                toast("已复制 data.js 到剪贴板");
+                return true;
+            } catch (Exception e) {
+                Log.e(TAG, "copyText 失败", e);
+                return false;
+            }
+        }
+
         /** 系统分享（可发到微信/网盘/邮件等） */
         @JavascriptInterface
         public void shareText(final String title, final String content) {
