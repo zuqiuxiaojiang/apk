@@ -47,6 +47,7 @@ public class MainActivity extends AppCompatActivity {
 
     /** 文件选择回调（供 WebChromeClient 用） */
     private ValueCallback<Uri[]> filePathCallback;
+    private volatile boolean pickerForImport = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -120,6 +121,18 @@ public class MainActivity extends AppCompatActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_FILE_PICK) {
+            if (pickerForImport) {
+                pickerForImport = false;
+                String txt = (resultCode == Activity.RESULT_OK && data != null && data.getData() != null)
+                        ? readText(data.getData()) : null;
+                if (txt == null) txt = "";
+                final String payload = txt;
+                webView.evaluateJavascript(
+                        "(function(){try{if(window.__onPicked)window.__onPicked(" + android.util.Base64.encodeToString(
+                                payload.getBytes(java.nio.charset.StandardCharsets.UTF_8), android.util.Base64.NO_WRAP)
+                        + ")}catch(e){}})()", null);
+                return;
+            }
             if (filePathCallback != null) {
                 Uri[] result = null;
                 if (resultCode == Activity.RESULT_OK && data != null) {
@@ -234,6 +247,37 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
         }
+
+        /** 复制文本到剪贴板（WebView 里 clipboard API 常不可用） */
+        @JavascriptInterface
+        public boolean copyText(final String text) {
+            try {
+                android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm == null) return false;
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("data.js", text));
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "已复制到剪贴板", Toast.LENGTH_SHORT).show());
+                return true;
+            } catch (Exception e) { return false; }
+        }
+
+        /** 原生打开文件选择器，选中内容通过 JS window.__onPicked(text) 回传 */
+        @JavascriptInterface
+        public boolean pickFile() {
+            return runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("*/*");
+                    pickerForImport = true;
+                    startActivityForResult(Intent.createChooser(i, "选择 data.js / json"), REQ_FILE_PICK);
+                    return true;
+                } catch (Exception e) { pickerForImport = false; return false; }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean isPicking() { return pickerForImport; }
 
         /** 返回当前 App 版本/环境信息（排错用） */
         @JavascriptInterface
