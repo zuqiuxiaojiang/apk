@@ -193,8 +193,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         /** 系统分享（可发到微信/网盘/邮件等） */
-        @JavascriptInterface
-        @JavascriptInterface
+@JavascriptInterface
         public boolean copyText(final String text) {
             try {
                 android.content.ClipboardManager cm =
