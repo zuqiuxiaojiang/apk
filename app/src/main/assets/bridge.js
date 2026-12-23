@@ -24,6 +24,7 @@
  *     parseImport(text)     解析导入文本（兼容 data.js / JSON / 纯数组）
  *     importText(text, mode)导入：mode = 'replace' | 'merge'
  *     stats()               条数统计
+     factoryCount()        出厂数据条数
  * ============================================================ */
 
 window.DataBridge = (function () {
@@ -75,13 +76,27 @@ window.DataBridge = (function () {
     return m ? parseFloat(m[0]) : null;
   }
 
+  // 【关键】file:// 协议下 Android WebView 的 localStorage 会直接抛异常，
+  // 不能只靠特性检测，必须真实写入探测 + 内存兜底，否则存档读写全废，页面显示 0 条。
+  var _mem = {};
+  var _lsOK = (function () {
+    try {
+      var t = '__ls_probe__';
+      window.localStorage.setItem(t, '1');
+      window.localStorage.removeItem(t);
+      return true;
+    } catch (e) { return false; }
+  })();
   function lsGet(key) {
+    if (!_lsOK) { return _mem[key] !== undefined ? _mem[key] : null; }
     try {
       var s = localStorage.getItem(key);
       return s ? JSON.parse(s) : null;
-    } catch (e) { return null; }
+    } catch (e) { return _mem[key] !== undefined ? _mem[key] : null; }
   }
   function lsSet(key, val) {
+    _mem[key] = val;                 // 内存始终同步，保证本次会话可用
+    if (!_lsOK) return false;
     try { localStorage.setItem(key, JSON.stringify(val)); return true; }
     catch (e) { return false; }
   }
@@ -89,9 +104,25 @@ window.DataBridge = (function () {
   /* ---------- 初始化 ---------- */
 
   // 启动：localStorage 有存档用存档，否则用出厂数据
+  function isValidRows(a) {
+    if (!a || !a.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      var r = a[i];
+      if (!r || typeof r !== 'object') return false;
+      if (!r['日期'] && !r['班组']) return false;   // 缺核心字段＝脏数据
+    }
+    return true;
+  }
   function init() {
     var saved = lsGet(STORE_KEY);
-    _data = (saved && saved.length) ? saved.map(normalize) : factoryData().map(normalize);
+    if (saved && !isValidRows(saved)) {            // 脏存档：忽略，回落出厂
+      try { if (_lsOK) localStorage.removeItem(STORE_KEY); } catch (e) {}
+      _mem[STORE_KEY] = null;
+      saved = null;
+    }
+    var base = (saved && saved.length) ? saved : factoryData();
+    _data = base.map(normalize);
+    if (!_data.length) _data = factoryData().map(normalize);   // 双保险：绝不空白
     // 记住一份出厂快照，供"恢复出厂"用
     if (!lsGet(FACTORY_KEY)) lsSet(FACTORY_KEY, factoryData());
     syncGlobal();
@@ -170,6 +201,7 @@ window.DataBridge = (function () {
   }
 
   function clearAll() { _data = []; syncGlobal(); persist(); }
+  function factoryCount() { return factoryData().length; }
 
   /* ---------- 序列化：导出成 data.js 兼容格式 ---------- */
 
@@ -374,6 +406,7 @@ window.DataBridge = (function () {
     sortRecords: sortRecords,
     setFactoryData: setFactoryData,
     stats: stats,
+    factoryCount: factoryCount,
     FIELDS: FIELDS,
     NUM_FIELDS: NUM_FIELDS
   };
