@@ -37,6 +37,41 @@ import java.nio.charset.CharsetDecoder;
  *   2. WebChromeClient.onShowFileChooser —— 让 <input type="file"> 能调起系统文件选择器
  *   3. 导出：网页生成 data.js 文本 → 经 JS 接口写入 Downloads / 或走系统分享
  */
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.util.Log;
+import android.view.Window;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.Charset;
+import java.nio.charset.CharsetDecoder;
+
+/**
+ * 主界面：WebView 壳。
+ *
+ * 相比纯查看版，这里额外提供三条原生通道（网页侧可优雅降级，不依赖也必须能跑）：
+ *   1. NativeBridge  —— @JavascriptInterface，供网页调用原生toast/导出/读文件
+ *   2. WebChromeClient.onShowFileChooser —— 让 <input type="file"> 能调起系统文件选择器
+ *   3. 导出：网页生成 data.js 文本 → 经 JS 接口写入 Downloads / 或走系统分享
+ */
 public class MainActivity extends AppCompatActivity {
 
     private static final String TAG = "ReportWebView";
@@ -84,19 +119,7 @@ public class MainActivity extends AppCompatActivity {
             public boolean onShowFileChooser(WebView view,
                                              ValueCallback<Uri[]> cb,
                                              FileChooserParams params) {
-                if (filePathCallback != null) filePathCallback.onReceiveValue(null);
-                filePathCallback = cb;
-                try {
-                    Intent i = new Intent(Intent.ACTION_GET_CONTENT);
-                    i.addCategory(Intent.CATEGORY_OPENABLE);
-                    i.setType("*/*");
-                    startActivityForResult(Intent.createChooser(i, "选择 data.js / JSON 文件"), REQ_FILE_PICK);
-                } catch (Exception e) {
-                    Log.e(TAG, "文件选择器调起失败", e);
-                    filePathCallback = null;
-                    return false;
-                }
-                return true;
+                return showFilePicker(cb);
             }
         });
 
@@ -120,6 +143,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        try {
         if (requestCode == REQ_FILE_PICK) {
             if (pickerForImport) {
                 pickerForImport = false;
@@ -134,14 +158,27 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             if (filePathCallback != null) {
-                Uri[] result = null;
-                if (resultCode == Activity.RESULT_OK && data != null) {
-                    Uri u = data.getData();
-                    if (u != null) result = new Uri[]{u};
-                }
-                filePathCallback.onReceiveValue(result);
+                filePathCallback.onReceiveValue(null);
                 filePathCallback = null;
             }
+        } catch (Exception ignored) {}
+    }
+
+    /** 网页 <input type="file"> 触发的选文件 */
+    @SuppressWarnings("unused")
+    private boolean showFilePicker(ValueCallback<Uri[]> cb) {
+        if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+        filePathCallback = cb;
+        try {
+            Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            startActivityForResult(Intent.createChooser(i, "选择 data.js / JSON 文件"), REQ_FILE_PICK);
+            return true;
+        } catch (Exception e) {
+            Log.e(TAG, "文件选择器调起失败", e);
+            filePathCallback = null;
+            return false;
         }
     }
 
