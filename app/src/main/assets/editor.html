@@ -9,88 +9,65 @@
 <meta http-equiv="expires" content="0">
 <link rel="stylesheet" href="styles.css">
 <style>
-/* ===== 编辑器专属样式：跟随系统深浅色（不侵入 styles.css） ===== */
-:root{
-  --bg:#f5f7fa; --card:#ffffff; --text:#111827; --sub:#6b7280; --line:#e5e7eb;
-  --brand:#3b82f6; --brand-d:#2563eb; --soft:#f3f4f6; --repair:#fff7ed; --repair2:#fff3e0;
-  --ok-bg:#dcfce7; --ok-tx:#166534; --err-bg:#fee2e2; --err-tx:#991b1b; --info-bg:#dbeafe; --info-tx:#1e40af;
-}
-@media (prefers-color-scheme: dark){
-  :root{
-    --bg:#181a1b; --card:#1f2224; --text:#e8e6e3; --sub:#9ca3af; --line:#3a3d3f;
-    --brand:#3b82f6; --brand-d:#60a5fa; --soft:#2a2d2f; --repair:#3a2f1c; --repair2:#45361f;
-    --ok-bg:#14351f; --ok-tx:#86efac; --err-bg:#3f1d1d; --err-tx:#fca5a5; --info-bg:#132b45; --info-tx:#93c5fd;
-  }
-}
-body{ background:var(--bg); color:var(--text); }
-.ed-wrap { padding: 8px 12px 80px; max-width: 1100px; margin: 0 auto; }
-.ed-bar { position: sticky; top: 0; z-index: 20; background: var(--card);
-  border-bottom: 1px solid var(--line); padding: 8px 0; }
+/* ===== 编辑器专属样式（不侵入 styles.css） ===== */
+.ed-wrap { padding: 10px 12px 80px; max-width: 1100px; margin: 0 auto; }
+.ed-bar { position: sticky; top: 0; z-index: 20; background: #fff;
+  border-bottom: 1px solid #e5e7eb; padding: 8px 0; }
 .ed-bar-inner { display:flex; flex-wrap:wrap; gap:6px; align-items:center; max-width:1100px; margin:0 auto; padding:0 12px; }
-.ed-btn { font-size:13px; padding:6px 10px; border:1px solid var(--line); background:var(--soft);
-  border-radius:6px; cursor:pointer; color:var(--text); line-height:1.2; }
-.ed-btn:active { filter:brightness(.92); }
-.ed-btn.primary { background:var(--brand); color:#fff; border-color:var(--brand); }
+.ed-btn { font-size:13px; padding:6px 10px; border:1px solid #d1d5db; background:#f9fafb;
+  border-radius:6px; cursor:pointer; color:#111827; line-height:1.2; }
+.ed-btn:active { background:#e5e7eb; }
+.ed-btn.primary { background:#3b82f6; color:#fff; border-color:#3b82f6; }
 .ed-btn.danger { background:#ef4444; color:#fff; border-color:#ef4444; }
 .ed-btn.warn { background:#f59e0b; color:#fff; border-color:#f59e0b; }
-.ed-btn.ghost { background:transparent; }
+.ed-btn.ghost { background:#fff; }
 .ed-spacer { flex:1 1 auto; }
-.ed-tip { font-size:12px; color:var(--sub); padding:6px 0; }
-.ed-stat { font-size:12px; color:var(--text); background:var(--soft); border-radius:10px; padding:3px 8px; }
+.ed-tip { font-size:12px; color:#6b7280; padding:6px 0; }
+.ed-stat { font-size:12px; color:#374151; background:#f3f4f6; border-radius:10px; padding:3px 8px; }
 
-/* 表头：固定在滚动容器顶部，不被透出、不随行滚动 */
-.ed-scroll { overflow-x:auto; overflow-y:visible; -webkit-overflow-scrolling:touch; }
-.ed-list { width:100%; border-collapse:separate; border-spacing:0; font-size:13px; }
-.ed-list th, .ed-list td { border-bottom:1px solid var(--line); padding:7px 6px; text-align:center; white-space:nowrap; background:var(--card); }
-.ed-list th{
-  position:sticky; top:0; z-index:10; background:var(--soft); color:var(--text);
-  font-weight:600; box-shadow:inset 0 -1px 0 var(--line);
-}
+.ed-list { width:100%; border-collapse:collapse; font-size:13px; }
+.ed-list th, .ed-list td { border:1px solid #e5e7eb; padding:5px 4px; text-align:center; white-space:nowrap; }
+.ed-list th { background:#f3f4f6; font-weight:600; position:sticky; top:46px; z-index:10; }
 .ed-list td.act { white-space:nowrap; }
-.ed-list tr.repair td { background:var(--repair); }
-.ed-list tbody tr:nth-child(even) td { background:#fafafa; }
-.ed-list tbody tr.repair:nth-child(even) td { background:var(--repair2); }
-@media (prefers-color-scheme: dark){
-  .ed-list tbody tr:nth-child(even) td { background:#1b1e20; }
-  .ed-list tbody tr.repair:nth-child(even) td { background:var(--repair2); }
-}
-.ed-mini { font-size:11px; padding:3px 6px; border-radius:4px; border:1px solid var(--line); background:var(--card); color:var(--text); cursor:pointer; }
+.ed-list tr.repair { background:#fff7ed; }
+.ed-list tr:nth-child(even) { background:#fafafa; }
+.ed-list tr.repair:nth-child(even) { background:#fff3e0; }
+.ed-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+.ed-mini { font-size:11px; padding:3px 6px; border-radius:4px; border:1px solid #d1d5db; background:#fff; cursor:pointer; }
 .ed-mini.del { color:#ef4444; border-color:#fecaca; }
-.ed-empty { text-align:center; color:var(--sub); padding:30px 0; font-size:14px; }
+.ed-empty { text-align:center; color:#9ca3af; padding:30px 0; font-size:14px; }
 
 /* 编辑弹窗 */
-.ed-mask { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex;
+.ed-mask { position:fixed; inset:0; background:rgba(0,0,0,.4); display:flex;
   align-items:flex-end; justify-content:center; z-index:100; }
 .ed-mask.center { align-items:center; padding:16px; }
-.ed-dialog { background:var(--card); color:var(--text); width:100%; max-width:460px; border-radius:14px 14px 0 0;
+.ed-dialog { background:#fff; width:100%; max-width:460px; border-radius:14px 14px 0 0;
   padding:14px 14px 20px; max-height:88vh; overflow:auto; }
 .ed-mask.center .ed-dialog { border-radius:14px; }
 .ed-dialog h3 { margin:2px 0 10px; font-size:16px; text-align:center; }
 .ed-field { margin-bottom:9px; }
-.ed-field label { display:block; font-size:12px; color:var(--sub); margin-bottom:3px; }
+.ed-field label { display:block; font-size:12px; color:#4b5563; margin-bottom:3px; }
 .ed-field input, .ed-field select { width:100%; box-sizing:border-box; font-size:15px;
-  padding:7px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); }
-.ed-field .hint { font-size:11px; color:var(--sub); margin-top:2px; }
+  padding:7px 8px; border:1px solid #d1d5db; border-radius:6px; background:#fff; color:#111827; }
+.ed-field .hint { font-size:11px; color:#9ca3af; margin-top:2px; }
 .ed-row2 { display:flex; gap:8px; }
 .ed-row2 > * { flex:1; }
 .ed-actions { display:flex; gap:8px; margin-top:12px; }
 .ed-actions .ed-btn { flex:1; padding:9px; font-size:14px; }
-.ed-msg { font-size:12px; margin-top:8px; padding:6px 8px; border-radius:6px; display:none; white-space:pre-line; }
-.ed-msg.ok { background:var(--ok-bg); color:var(--ok-tx); display:block; }
-.ed-msg.err { background:var(--err-bg); color:var(--err-tx); display:block; }
-.ed-msg.info { background:var(--info-bg); color:var(--info-tx); display:block; }
+.ed-msg { font-size:12px; margin-top:8px; padding:6px 8px; border-radius:6px; display:none; }
+.ed-msg.ok { background:#dcfce7; color:#166534; display:block; }
+.ed-msg.err { background:#fee2e2; color:#991b1b; display:block; }
+.ed-msg.info { background:#dbeafe; color:#1e40af; display:block; }
 
 /* 导入文本域 */
-.ed-area { width:100%; box-sizing:border-box; height:150px; font-size:12px; font-family:menlo,consolas,monospace;
-  border:1px solid var(--line); border-radius:6px; padding:8px; background:var(--card); color:var(--text); }
-.ed-radio { display:flex; gap:10px; font-size:13px; margin:8px 0; flex-wrap:wrap; }
+.ed-area { width:100%; box-sizing:border-box; height:180px; font-size:12px; font-family:menlo,consolas,monospace;
+  border:1px solid #d1d5db; border-radius:6px; padding:8px; }
+.ed-radio { display:flex; gap:10px; font-size:13px; margin:8px 0; }
 .ed-radio label { display:flex; align-items:center; gap:4px; cursor:pointer; }
-.ed-back { font-size:13px; color:var(--brand); text-decoration:none; }
+.ed-back { font-size:13px; color:#3b82f6; text-decoration:none; }
 .file-hidden { display:none; }
 .ed-quick { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
-.ed-quick span { font-size:11px; background:var(--soft); border:1px solid var(--line); border-radius:8px; padding:2px 6px; cursor:pointer; }
-.ed-sec { font-size:12px; color:var(--sub); margin:10px 0 4px; font-weight:600; }
-.ed-opt { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text); margin:4px 0; cursor:pointer; }
+.ed-quick span { font-size:11px; background:#f3f4f6; border:1px solid #e5e7eb; border-radius:8px; padding:2px 6px; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -123,56 +100,12 @@ body{ background:var(--bg); color:var(--text); }
       </thead>
       <tbody id="tbody"></tbody>
     </table>
-  </div><div id="envDiag" style="margin:8px 0;padding:8px 10px;border:1px dashed var(--border,#888);border-radius:6px;font-size:12px;line-height:1.6;opacity:.85">
-<b>环境诊断</b>
-<span id="envDiagTxt">检测中…</span>
-<button type="button" id="btnForceFix" style="margin-left:8px;padding:2px 8px;font-size:12px;cursor:pointer">强制载入21条</button>
-</div>
-<script>
-(function(){
-  var t=[];
-  t.push('data.js:'+(typeof PRODUCTION_DATA!=='undefined'&&PRODUCTION_DATA&&PRODUCTION_DATA.length?('OK '+PRODUCTION_DATA.length+'条'):'未载入'));
-  t.push('内置:'+(window.__FACTORY_DATA__&&window.__FACTORY_DATA__.length?window.__FACTORY_DATA__.length+'条':'无'));
-  var ls='未知';try{window.localStorage.setItem('__t','1');window.localStorage.removeItem('__t');ls='可用';}catch(e){ls='不可用';}
-  t.push('存储:'+ls);
-  t.push('原生:'+(window.NativeBridge?'有':'无'));
-  var el=document.getElementById('envDiagTxt'); if(el) el.textContent=t.join(' | ');
-  var b=document.getElementById('btnForceFix');
-  if(b)b.onclick=function(){
-    try{
-      var d=JSON.parse(JSON.stringify(window.__FACTORY_DATA__||[]));
-      if(!d.length){alert('内置数据也没读到，请确认 factory_data.js 已打包');return;}
-      if(window.DataBridge&&window.DataBridge.replaceAll){window.DataBridge.replaceAll(d);}
-      else if(window.DataBridge&&window.DataBridge.save){window.DataBridge.save(d);}
-      if(window.DataBridge&&window.DataBridge.persist){try{window.DataBridge.persist();}catch(e){}}
-      alert('已强制载入 '+d.length+' 条，即将刷新');
-      location.reload();
-    }catch(e){alert('失败：'+e.message);}
-  };
-})();
-</script>
+  </div>
   <div id="emptyTip" class="ed-empty" style="display:none">暂无记录，点右上角「＋ 新增」开始录入</div>
 
   <div style="margin-top:12px; display:flex; gap:8px;">
     <button class="ed-btn primary" id="btnSave" style="flex:1">💾 保存到本机</button>
     <button class="ed-btn danger" id="btnClear">🗑 清空全部</button>
-  </div>
-</div>
-
-<!-- ===== 导入预览弹窗 ===== -->
-<div class="ed-mask center" id="prevMask" style="display:none">
-  <div class="ed-dialog" style="max-width:520px">
-    <h3>导入预览</h3>
-    <p class="ed-tip" id="prevSummary"></p>
-    <div class="ed-scroll" style="max-height:40vh; overflow:auto">
-      <table class="ed-list"><thead><tr><th>#</th><th>日期</th><th>班组</th><th>类型</th><th>蒸汽</th><th>状态</th></tr></thead>
-      <tbody id="prevBody"></tbody></table>
-    </div>
-    <div class="ed-msg" id="prevMsg"></div>
-    <div class="ed-actions">
-      <button class="ed-btn ghost" id="btnPrevCancel">取消</button>
-      <button class="ed-btn primary" id="btnPrevOk">确认写入</button>
-    </div>
   </div>
 </div>
 
@@ -227,8 +160,6 @@ body{ background:var(--bg); color:var(--text); }
   <div class="ed-dialog">
     <h3>导出数据</h3>
     <p class="ed-tip">data.js 格式可直接覆盖工程文件；JSON 便于交换与备份。</p>
-    <label class="ed-opt"><input type="checkbox" id="optFactory"> 导出后同时更新本机「出厂数据」（复位时回到这份）</label>
-    <label class="ed-opt"><input type="checkbox" id="optSort" checked> 导出时按日期+班组排序</label>
     <div class="ed-actions" style="flex-direction:column">
       <button class="ed-btn primary" id="btnDoExportJS">📄 导出 data.js（兼容格式）</button>
       <button class="ed-btn" id="btnDoExportJSON">{ } 导出 JSON</button>
@@ -257,8 +188,6 @@ body{ background:var(--bg); color:var(--text); }
       <label><input type="radio" name="impMode" value="replace" checked> 覆盖（清空后导入）</label>
       <label><input type="radio" name="impMode" value="merge"> 合并（同日期+班组更新）</label>
     </div>
-    <label class="ed-opt"><input type="checkbox" id="optPreview" checked> 导入前先预览核对，确认后再写入</label>
-    <div class="ed-msg" id="impWarn" style="display:block"></div>
     <div class="ed-msg" id="impMsg"></div>
     <div class="ed-actions">
       <button class="ed-btn ghost" id="btnImpCancel">取消</button>
@@ -269,7 +198,6 @@ body{ background:var(--bg); color:var(--text); }
 
 <script src="config.js"></script>
 <script src="data.js"></script>
-<script src="factory_data.js"></script>
 <script src="bridge.js"></script>
 <script>
 /* ============================================================
@@ -459,22 +387,9 @@ body{ background:var(--bg); color:var(--text); }
     }
   });
 
-  /* ---------- 原生能力探测 ---------- */
-  var NATIVE = !!(window.NativeBridge && (NativeBridge.saveFile || NativeBridge.shareFile || NativeBridge.pickFile));
-  function nativeSave(filename, text){
-    if (window.NativeBridge && NativeBridge.saveFile) { try { return NativeBridge.saveFile(filename, text) === true; } catch(e){} }
-    return false;
-  }
-  function nativeShare(filename, text){
-    if (window.NativeBridge && NativeBridge.shareFile) { try { NativeBridge.shareFile(filename, text); return true; } catch(e){} }
-    if (window.NativeBridge && NativeBridge.shareText) { try { NativeBridge.shareText(filename, text); return true; } catch(e){} }
-    return false;
-  }
-
   /* ---------- 导出 ---------- */
   $('btnExport').addEventListener('click', function () {
-    msg($('expMsg'), NATIVE ? '推荐选「保存到手机」，WebView 里浏览器下载常常不触发。'
-                            : '本地预览时浏览器下载可用；打包成 APK 后请用 App 内「保存到手机」。', 'info');
+    msg($('expMsg'), '');
     $('expMask').style.display = 'flex';
   });
   $('btnExpCancel').addEventListener('click', function () { $('expMask').style.display = 'none'; });
@@ -491,40 +406,20 @@ body{ background:var(--bg); color:var(--text); }
       return true;
     } catch (e) { return false; }
   }
-  function exportText(filename, text, mime, okTip){
-    if (nativeSave(filename, text)) { msg($('expMsg'), '✅ 已保存到手机（Download 目录）：' + filename, 'ok'); return; }
-    if (download(filename, text, mime)) { msg($('expMsg'), okTip || ('✅ 已导出 ' + filename), 'ok'); return; }
-    if (nativeShare(filename, text)) { msg($('expMsg'), '✅ 已调起系统分享，可发送到微信/网盘', 'ok'); return; }
-    msg($('expMsg'), '❌ 保存失败。可改用「复制到剪贴板」，或换系统浏览器打开本页再导出。', 'err');
-  }
 
   $('btnDoExportJS').addEventListener('click', function () {
-    if ($('optSort').checked && DB.sortRecords) DB.sortRecords();
     var txt = DB.exportJS();
-    exportText('data.js', txt, 'text/javascript', '✅ 已导出 data.js（' + DB.stats().total + ' 条），可直接覆盖工程 data.js');
-    if ($('optFactory').checked) {
-      var r = DB.setFactoryData(txt);
-      msg($('expMsg'), $('expMsg').textContent + (r ? '\n✅ 出厂数据已同步更新（复位将回到这份）' : '\n⚠️ 出厂数据更新失败'));
-    }
-    render();
+    var ok = download('data.js', txt, 'text/javascript');
+    msg($('expMsg'), ok ? '✅ 已导出 data.js（' + DB.stats().total + ' 条），可直接覆盖工程文件' : '导出失败', ok ? 'ok' : 'err');
   });
   $('btnDoExportJSON').addEventListener('click', function () {
-    if ($('optSort').checked && DB.sortRecords) DB.sortRecords();
-    exportText('data.json', DB.exportJSON(), 'application/json');
-    render();
-  });
-  $('btnExpShare').addEventListener('click', function () {
-    if ($('optSort').checked && DB.sortRecords) DB.sortRecords();
-    if (!nativeShare('data.js', DB.exportJS())) msg($('expMsg'), '当前环境不支持系统分享，请用「导出 data.js」', 'err');
-    else msg($('expMsg'), '✅ 已调起系统分享', 'ok');
+    var ok = download('data.json', DB.exportJSON(), 'application/json');
+    msg($('expMsg'), ok ? '✅ 已导出 data.json' : '导出失败', ok ? 'ok' : 'err');
   });
   $('btnExpCopy').addEventListener('click', function () {
     var txt = DB.exportJS();
     var done = function (ok) { msg($('expMsg'), ok ? '✅ 已复制，可粘贴到工程 data.js' : '复制失败，请改用导出文件', ok ? 'ok' : 'err'); };
-    // APK 里 clipboard API 常因权限/非安全上下文不可用，优先走原生剪贴板
-    var nb = window.NativeBridge;
-    if (nb && nb.copyText) { try { done(nb.copyText(txt) === true); return; } catch (e) {} }
-    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(txt).then(function () { done(true); }, function () { fallbackCopy(txt, done); });
     } else fallbackCopy(txt, done);
   });
@@ -541,121 +436,39 @@ body{ background:var(--bg); color:var(--text); }
   /* ---------- 导入 ---------- */
   $('btnImport').addEventListener('click', function () {
     msg($('impMsg'), '');
-    renderImpWarn();
-    $('impText').value = '';
     $('impMask').style.display = 'flex';
   });
   $('btnImpCancel').addEventListener('click', function () { $('impMask').style.display = 'none'; });
   $('impMask').addEventListener('click', function (e) { if (e.target === $('impMask')) this.style.display = 'none'; });
 
-  function renderImpWarn(){
-    var n = DB.getData().length;
-    var mode = (document.querySelector('input[name="impMode"]:checked') || {}).value || 'replace';
-    var el = $('impWarn');
-    el.className = 'ed-msg info';
-    el.textContent = mode === 'replace'
-      ? ('⚠️ 覆盖模式：当前本机 ' + n + ' 条记录将被全部替换。建议先导出备份。')
-      : ('合并模式：按「日期+班组」匹配，相同则更新，不同则追加；当前 ' + n + ' 条。');
-  }
-  Array.prototype.forEach.call(document.getElementsByName('impMode'), function (r) {
-    r.addEventListener('change', renderImpWarn);
-  });
-
-  function pickWithNative(){
-    return new Promise(function(resolve){
-      var nb = window.NativeBridge, done=false;
-      function finish(t){ if(!done){done=true; resolve(t||'');} }
-      try {
-        if (nb && nb.pickFile) {
-          var t=setTimeout(function(){ finish(''); }, 8000); // 原生未回调则回退
-          window.__onPicked = function(txt){ clearTimeout(t); finish(txt); };
-          nb.pickFile();
-          setTimeout(function(){ if(!done && (!nb.isPicking || !nb.isPicking())){ clearTimeout(t); finish(''); } }, 300);
-          return;
-        }
-      } catch(e){}
-      finish('');
-    });
-  }
-  $('btnPickFile').addEventListener('click', function () {
-    // APK：<input type=file> 在部分机型不触发文件选择器，优先用原生选择器
-    pickWithNative().then(function(txt){
-      if (txt) {
-        $('impText').value = txt;
-        msg($('impMsg'), '已读取原生选中文件（' + txt.length + ' 字符）' + ($('optPreview').checked ? '，请核对预览' : '，点「确认导入」'), 'info');
-      } else {
-        $('fileInput').click();
-      }
-    });
-  });
+  $('btnPickFile').addEventListener('click', function () { $('fileInput').click(); });
   $('fileInput').addEventListener('change', function () {
     var f = this.files && this.files[0];
     if (!f) return;
     var rd = new FileReader();
-    rd.onload = function () {
-      $('impText').value = String(rd.result || '');
-      msg($('impMsg'), '已读取 ' + f.name + '（' + f.size + ' 字节）' + ($('optPreview').checked ? '，请核对预览' : '，点「确认导入」'), 'info');
-    };
+    rd.onload = function () { $('impText').value = String(rd.result || ''); msg($('impMsg'), '已读取 ' + f.name + '，点「确认导入」', 'info'); };
     rd.onerror = function () { msg($('impMsg'), '文件读取失败', 'err'); };
     rd.readAsText(f, 'UTF-8');
-    this.value = '';
   });
   $('btnPasteMode').addEventListener('click', function () { $('impText').focus(); });
-
-  var pendingRows = null;
-  function esc2(s){ return String(s===null||s===undefined?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];}); }
 
   $('btnDoImport').addEventListener('click', function () {
     var txt = $('impText').value;
     var mode = (document.querySelector('input[name="impMode"]:checked') || {}).value || 'replace';
     if (!txt.trim()) { msg($('impMsg'), '请先选择文件或粘贴内容', 'err'); return; }
-    var parsed;
-    try { parsed = DB.parseImport(txt); }
-    catch (err) { msg($('impMsg'), '❌ ' + (err && err.message ? err.message : '解析失败') + '\n提示：确认文件是 data.js 或 JSON 数组，且编码为 UTF-8。', 'err'); return; }
-    if (!parsed.rows.length) { msg($('impMsg'), '❌ 没解析到有效记录，请检查内容', 'err'); return; }
-
-    if (!$('optPreview').checked) { doImport(parsed.rows, mode); return; }
-    pendingRows = parsed.rows;
-    var body = [];
-    for (var i = 0; i < pendingRows.length; i++) {
-      var r = pendingRows[i];
-      var dup = DB.findDuplicate(r);
-      body.push('<tr' + (dup >= 0 ? ' class="repair"' : '') + '><td>' + (i+1) + '</td><td>' + esc2(r.日期) + '</td><td>' + esc2(r.班组) + '</td><td>' + esc2(r.类型) + '</td><td>' + esc2(r.蒸汽消耗 === null ? '-' : r.蒸汽消耗) + '</td><td>' + (dup >= 0 ? '与第' + (dup+1) + '条重复' : '新增') + '</td></tr>');
-    }
-    $('prevBody').innerHTML = body.join('');
-    var dups = pendingRows.filter(function(r){ return DB.findDuplicate(r) >= 0; }).length;
-    $('prevSummary').textContent = '共 ' + pendingRows.length + ' 条' + (parsed.skipped ? '（已跳过 ' + parsed.skipped + ' 条无效）' : '')
-      + (dups ? '；其中 ' + dups + ' 条与本机现有记录同日期同班组' : '')
-      + (mode === 'merge' ? '；合并模式：重复的将被更新' : '；覆盖模式：导入后只保留这 ' + pendingRows.length + ' 条');
-    msg($('prevMsg'), mode === 'replace' && pendingRows.length < DB.getData().length
-      ? '⚠️ 导入条数少于本机现有条数，覆盖后多余记录会丢失；若只是想补数据，请返回改用「合并」。' : '', 'info');
-    $('prevMask').style.display = 'flex';
-  });
-  $('btnPrevCancel').addEventListener('click', function () { $('prevMask').style.display = 'none'; pendingRows = null; });
-  $('prevMask').addEventListener('click', function (e) { if (e.target === $('prevMask')) { this.style.display='none'; pendingRows=null; } });
-  $('btnPrevOk').addEventListener('click', function () {
-    if (!pendingRows) { $('prevMask').style.display='none'; return; }
-    var mode = (document.querySelector('input[name="impMode"]:checked') || {}).value || 'replace';
-    var rows = pendingRows; pendingRows = null;
-    $('prevMask').style.display = 'none';
-    doImport(rows, mode);
-  });
-
-  function doImport(rows, mode){
     try {
-      var r = DB.importRows(rows, mode);
+      var r = DB.importText(txt, mode);
       var s = '✅ 导入成功：' + (r.mode === 'merge'
         ? ('新增 ' + r.added + ' 条，更新 ' + r.updated + ' 条')
         : ('共 ' + r.total + ' 条'));
       if (r.skipped) s += '（跳过 ' + r.skipped + ' 条无效）';
-      s += '\n已写入本机存储，返回报表即可看到最新统计。';
       msg($('impMsg'), s, 'ok');
       render();
-      setTimeout(function () { $('impMask').style.display = 'none'; $('impText').value=''; $('fileInput').value=''; }, 1200);
+      setTimeout(function () { $('impMask').style.display = 'none'; $('impText').value = ''; }, 800);
     } catch (err) {
-      msg($('impMsg'), '❌ 写入失败：' + (err && err.message ? err.message : '未知错误'), 'err');
+      msg($('impMsg'), '❌ ' + (err && err.message ? err.message : '解析失败'), 'err');
     }
-  }
+  });
 
   /* ---------- 启动 ---------- */
   render();
