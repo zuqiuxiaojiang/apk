@@ -366,9 +366,8 @@ function renderAll(data) {
   const app = document.getElementById('app');
   app.innerHTML = '';
   renderHeader();
-  renderLegend();
 
-  // ── 数据管理入口（编辑 / 导入 / 导出）──
+  // ── 数据管理入口（编辑 / 导入 / 导出）：放在图例上方 ──
   const bar = h('div', { class: 'data-toolbar' });
   const btn = h('button', { class: 'data-edit-btn', type: 'button' }, '✏️ 数据管理（编辑 / 导入 / 导出）');
   btn.addEventListener('click', () => { window.location.href = 'editor.html'; });
@@ -377,6 +376,8 @@ function renderAll(data) {
   bar.appendChild(h('span', { class: 'data-tip' },
     cur ? `当前 ${cur.total} 条记录` : '数据在 data.js'));
   app.appendChild(bar);
+
+  renderLegend();
 
   const { stats, repairs } = calcTeamStats(data);
   const list = calcRankings(stats);
