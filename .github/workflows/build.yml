@@ -3,16 +3,13 @@
 # ============================================================
 #  触发方式：
 #    · 推送到 main / master 分支时自动编译
-#    · 手动在 Actions 页面点 "Run workflow"（可填 release_tag 发发行版）
-#  产物（两处都有 APK）：
-#    · Actions 运行页 → Artifacts：app-debug-apk / app-release-apk
-#    · 仓库右侧 Releases：打了 tag 或填了 release_tag 时自动发布
+#    · 手动在 Actions 页面点 "Run workflow"
+#  产物：编译成功后在 Actions 运行页的 Artifacts 里下载
+#        debug APK（app-debug.apk），可直接装到安卓手机
 #
-#  ★ 历史坑位记录（别再改回去）：
-#    1. 不用 android-actions/setup-android@v3：它装已废弃的 'tools' 包会报错
-#    2. 编译命令禁止加 --info / --debug：日志量爆炸会导致构建挂死数小时
-#    3. 每步都带 timeout-minutes：宁可快速失败，不要静默烧额度
-#    4. pluginManagement 必须是 settings.gradle 第一个块
+#  ★ 说明：不用 android-actions/setup-android@v3，
+#    它在最新 cmdline-tools 下装已废弃的 'tools' 包会报错
+#    (Failed to find package 'tools')。这里改为手动装 SDK，更稳。
 # ============================================================
 
 name: Build Android APK
@@ -20,56 +17,44 @@ name: Build Android APK
 on:
   push:
     branches: [ main, master ]
-    tags: [ 'v*' ]          # 打 tag 即发布发行版
+    tags: [ 'v*.*.*' ]        # 打 tag 时发布 GitHub Release
     paths-ignore:
       - '**.md'
       - '.gitignore'
   pull_request:
     branches: [ main, master ]
-  workflow_dispatch:        # 手动触发
+  workflow_dispatch:   # 允许手动触发
     inputs:
       release_tag:
-        description: '填版本号则同时发布到 Releases（如 v1.0.1）；留空只产出构建产物'
+        description: '留空=不发布；填版本号(如 v1.0.1)=同时发布 GitHub Release'
         required: false
-        default: ''
-
-# 同一分支新提交自动取消旧运行，避免重复烧额度
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+        default: 
 
 env:
   ANDROID_SDK_ROOT: ${{ github.workspace }}/android-sdk
   ANDROID_HOME: ${{ github.workspace }}/android-sdk
   COMPILE_SDK: '34'
   BUILD_TOOLS: '34.0.0'
-  GRADLE_OPTS: ''
-  # ★ 关键：文件监听在 CI 里会导致守护进程僵死、构建挂起
-  ORG_GRADLE_PROJECT_org.gradle.vfs.watch: 'false'
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30     # 整个 job 兜底上限
 
     steps:
       # 1. 拉取代码
       - name: Checkout 代码
-        uses: actions/checkout@v5
-        timeout-minutes: 5
+        uses: actions/checkout@v4
 
       # 2. 配置 JDK 17（AGP 8.1 要求 JDK 17）
       - name: 设置 JDK 17
-        uses: actions/setup-java@v5
-        timeout-minutes: 5
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
       # 3. 手动安装 Android SDK（避开 setup-android 的 tools 包问题）
-      - name: 安装 Android SDK
+      - name: 安装 Android SDK（cmdline-tools + platform + build-tools）
         shell: bash
-        timeout-minutes: 15
         run: |
           set -e
           export ANDROID_SDK_ROOT="$GITHUB_WORKSPACE/android-sdk"
@@ -78,14 +63,13 @@ jobs:
 
           echo "=== 下载 cmdline-tools ==="
           mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools"
-          curl -sSL --retry 3 --connect-timeout 30 --max-time 300 \
-            -o /tmp/cmdtools.zip \
+          curl -sSL -o /tmp/cmdtools.zip \
             "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
           unzip -q /tmp/cmdtools.zip -d "$ANDROID_SDK_ROOT/cmdline-tools"
           mv "$ANDROID_SDK_ROOT/cmdline-tools/cmdline-tools" "$ANDROID_SDK_ROOT/cmdline-tools/latest"
 
           echo "=== 接受许可 ==="
-          yes | sdkmanager --sdk_root="$ANDROID_SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          yes | sdkmanager --sdk_root="$ANDROID_SDK_ROOT" --licenses || true
 
           echo "=== 安装 platform-tools / platforms;android-34 / build-tools;34.0.0 ==="
           sdkmanager --sdk_root="$ANDROID_SDK_ROOT" \
@@ -94,26 +78,24 @@ jobs:
             "build-tools;${BUILD_TOOLS}"
 
           echo "=== SDK 安装完成 ==="
-          sdkmanager --sdk_root="$ANDROID_SDK_ROOT" --list_installed 2>/dev/null | head -20 || true
+          sdkmanager --sdk_root="$ANDROID_SDK_ROOT" --list_installed || true
 
+          # 写到 GITHUB_ENV 供后续步骤使用
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
           echo "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
-      # 4. 生成 local.properties
+      # 4. 生成 local.properties（指向 SDK 路径）
       - name: 写入 local.properties
         shell: bash
-        timeout-minutes: 2
         run: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          echo "--- local.properties ---"
           cat local.properties
 
-      # 5. 规范化 gradle.properties
-      #    ★ 关闭文件监听(vfs.watch)与配置缓存，这两项在 CI 里是挂死高发区
+      # ★ 兜底：强制覆盖 gradle.properties，防止 jvmargs 被写坏导致 "--Xmx64m" 报错
       - name: 规范化 gradle.properties
-        shell: bash
-        timeout-minutes: 2
         run: |
           printf '%s\n' \
             'android.useAndroidX=true' \
@@ -121,156 +103,115 @@ jobs:
             'org.gradle.caching=true' \
             'android.nonTransitiveRClass=true' \
             'org.gradle.parallel=true' \
-            'org.gradle.vfs.watch=false' \
-            'org.gradle.configuration-cache=false' \
             > gradle.properties
           echo "--- gradle.properties ---"
           cat gradle.properties
 
-      # 6. gradlew 执行权限 + 清掉可能损坏的旧缓存
-      - name: 准备 Gradle 环境
-        shell: bash
-        timeout-minutes: 5
-        run: |
-          chmod +x gradlew
-          # 删掉上次失败可能留下的半截缓存，避免读到残缺文件
-          rm -rf ~/.gradle/caches/modules-2/metadata-* 2>/dev/null || true
-          rm -rf ~/.gradle/caches/journal-* 2>/dev/null || true
-          echo "gradle 版本："
-          ./gradlew --version --no-daemon 2>&1 | head -20 || true
+      # 5. 给 gradlew 加执行权限
+      - name: 赋予 gradlew 执行权限
+        run: chmod +x gradlew
 
-      # 7. 缓存 Gradle 依赖（v2 前缀：与旧的可能损坏的缓存隔离）
+      # 6. 缓存 Gradle 依赖（加速后续编译）
       - name: 缓存 Gradle
-        uses: actions/cache@v5
-        timeout-minutes: 5
+        uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-v2-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
-            ${{ runner.os }}-gradle-v2-
+            ${{ runner.os }}-gradle-
 
-      # 8. 编译 debug APK
-      #    ★ 绝不加 --info / --debug（日志爆炸会导致挂死）
-      #    ★ 加 --no-daemon --offline 失败自动回退在线
+      # 7. 编译 debug APK
+      #    --offline 失败会自动重试在线；失败时用 diag.sh 把"真正的错误行"摘出来，
+      #    避免只看到几百行 Gradle 内部堆栈而找不到根因
       - name: 编译 Debug APK
         shell: bash
-        timeout-minutes: 20
         env:
           JAVA_OPTS: "-Xmx2048m"
+          GRADLE_OPTS: ""
         run: |
           set +e
-          echo "=== 尝试离线编译（命中缓存时最快）==="
-          timeout 300 ./gradlew :app:assembleDebug --no-daemon --offline \
-            2>&1 | tail -60
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace --info \
+            2>&1 | tee /tmp/build.log
           CODE=${PIPESTATUS[0]}
-
           if [ "$CODE" != "0" ]; then
-            echo "=== 离线失败，转在线编译 ==="
-            timeout 900 ./gradlew :app:assembleDebug --no-daemon --stacktrace \
-              2>&1 | tee /tmp/build.log
-            CODE=${PIPESTATUS[0]}
-          fi
-
-          if [ "$CODE" != "0" ]; then
-            echo "================ 编译失败，摘录关键错误 ================"
-            bash scripts/diag.sh /tmp/build.log 2>/dev/null || \
-              grep -nE "^(e:|error:|.*\.java:[0-9]+:|What went wrong|Caused by)" /tmp/build.log | head -40
-            echo "================ 摘录结束 ================"
+            echo "================ 编译失败，自动摘录关键错误 ================"
+            bash scripts/diag.sh /tmp/build.log || true
+            echo "================ 关键错误摘录结束 ================"
           fi
           exit "$CODE"
 
-      # 9. 编译 release APK（签名或降级未签名）
+      # 8. 准备签名（有 secrets 则签名，无则自动降级为未签名）
       - name: 准备 Release 签名
-        id: sign
         shell: bash
-        timeout-minutes: 5
-        if: success()
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$KS_B64" ] && [ -n "${{ secrets.KEYSTORE_PASSWORD }}" ]; then
-            echo "$KS_B64" | base64 -d > "$GITHUB_WORKSPACE/app/keystore.jks"
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > keystore.jks
+            echo "KEYSTORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=${{ secrets.KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> "$GITHUB_ENV"
             echo "SIGNED=yes" >> "$GITHUB_ENV"
-            echo "keystore 已就绪，将产出签名正式包"
+            echo "已注入签名 keystore"
           else
-            echo "SIGNED=no" >> "$GITHUB_ENV"
-            echo "未配置 keystore Secret，将产出未签名 release 包"
+            echo "SIGNED=no（未提供 secrets，将产出未签名 release APK）"
           fi
 
+      # 9. 编译 release APK
       - name: 编译 Release APK
         shell: bash
-        timeout-minutes: 20
-        if: success()
         env:
           JAVA_OPTS: "-Xmx2048m"
+          GRADLE_OPTS: ""
         run: |
           set +e
-          timeout 900 ./gradlew :app:assembleRelease --no-daemon --stacktrace \
-            2>&1 | tail -50
-          exit ${PIPESTATUS[0]}
-        continue-on-error: true
-
-      # 10. 收集 APK 到统一目录
-      - name: 收集 APK
-        shell: bash
-        timeout-minutes: 5
-        if: success()
-        run: |
-          mkdir -p dist
-          cp app/build/outputs/apk/debug/*.apk dist/ 2>/dev/null || true
-          if [ "$SIGNED" = "yes" ]; then
-            cp app/build/outputs/apk/release/*-signed.apk dist/ 2>/dev/null || \
-            cp app/build/outputs/apk/release/*.apk dist/ 2>/dev/null || true
-          else
-            cp app/build/outputs/apk/release/*-unsigned.apk dist/ 2>/dev/null || \
-            cp app/build/outputs/apk/release/*.apk dist/ 2>/dev/null || true
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/rel.log
+          CODE=${PIPESTATUS[0]}
+          if [ "$CODE" != "0" ]; then
+            bash scripts/diag.sh /tmp/rel.log || true
           fi
-          echo "=== dist 内容 ==="
-          ls -lh dist/ || true
+          exit "$CODE"
 
-      # 11. 上传构建产物（始终保留一份）
+      # 10. 收集产物：同时保留 Artifacts（构建产物）与 Release 资产
+      - name: 收集 APK 到产物目录
+        shell: bash
+        run: |
+          mkdir -p apk-out
+          cp app/build/outputs/apk/debug/*.apk apk-out/ 2>/dev/null || true
+          if [ "$SIGNED" = "yes" ]; then
+            cp app/build/outputs/apk/release/app-release.apk apk-out/天使之翼报表-release-signed.apk 2>/dev/null || true
+          else
+            cp app/build/outputs/apk/release/*.apk apk-out/ 2>/dev/null || true
+          fi
+          ls -lh apk-out/
+          echo "APK_DIR=$PWD/apk-out" >> "$GITHUB_ENV"
+
       - name: 上传 Debug APK（构建产物）
         uses: actions/upload-artifact@v4
-        if: success()
-        timeout-minutes: 5
         with:
           name: app-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: apk-out/*.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: 上传 Release APK（构建产物）
         uses: actions/upload-artifact@v4
-        if: success()
-        timeout-minutes: 5
         with:
           name: app-release-apk${{ env.SIGNED == 'yes' && '-signed' || '-unsigned' }}
-          path: app/build/outputs/apk/release/*.apk
+          path: apk-out/*release*.apk
           if-no-files-found: warn
           retention-days: 30
 
-      # 12. 发布到 GitHub Releases（打 tag 或填了 release_tag）
+      # 11. 发布到 GitHub Release（打 tag 或手动填版本号时）
       - name: 发布 GitHub Release
-        # APK 已成功产出，发发行版只是附加动作：权限不足时不让整个构建变红
-        if: success()
-        timeout-minutes: 10
-        continue-on-error: true
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.release_tag != '' && inputs.release_tag || github.ref_name }}
           name: 天使之翼报表 ${{ inputs.release_tag != '' && inputs.release_tag || github.ref_name }}
-          body: |
-            自动构建产物。
-
-            - **debug-apk**：可直接安装，含调试信息
-            - **release-apk**：${{ env.SIGNED == 'yes' && '已签名正式包' || '未签名（需允许未知来源）' }}
-
-            数据编辑：报表页 →「✏️ 数据管理」，导出的 data.js 可直接覆盖 assets/data.js。
-          files: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/release/*.apk
-          fail_on_unmatched_files: false
+          generate_release_notes: true
+          files: apk-out/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
