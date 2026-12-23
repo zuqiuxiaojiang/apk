@@ -30,12 +30,89 @@
 .ed-list th { background:#f3f4f6; font-weight:600; position:sticky; top:46px; z-index:10; }
 .ed-list td.act { white-space:nowrap; }
 .ed-list tr.repair { background:#fff7ed; }
-.ed-list tr:nth-child(even) { background:#fafafa; }
-.ed-list tr.repair:nth-child(even) { background:#fff3e0; }
 .ed-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
 .ed-mini { font-size:11px; padding:3px 6px; border-radius:4px; border:1px solid #d1d5db; background:#fff; cursor:pointer; }
 .ed-mini.del { color:#ef4444; border-color:#fecaca; }
 .ed-empty { text-align:center; color:#9ca3af; padding:30px 0; font-size:14px; }
+
+/* ── 表格视觉重构：去斑马纹、去全边框网格，改柔和分割线 ── */
+.ed-scroll {
+  overflow-x: auto; -webkit-overflow-scrolling: touch;
+  border: 1px solid #e6e9ee; border-radius: 10px; background: #fff;
+}
+.ed-list { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
+.ed-list th, .ed-list td {
+  border: none; border-bottom: 1px solid #f1f3f6;
+  padding: 11px 8px; text-align: center; white-space: nowrap;
+}
+.ed-list thead th {
+  background: #f5f7fa; color: #6b7280; font-weight: 600; font-size: 12px;
+  position: sticky; top: 46px; z-index: 10; border-bottom: 1px solid #e6e9ee;
+}
+.ed-list tbody tr { background: #fff; transition: background .12s; }
+.ed-list tbody tr:last-child td { border-bottom: none; }
+.ed-list td.act { white-space: nowrap; }
+/* 检维修行：整行淡橙，单元格透明不盖行底色 */
+.ed-list tr.repair { background: #fff8ee; }
+.ed-list tr.repair input, .ed-list tr.repair select { background: transparent; }
+/* 输入框：默认无边框融入表格，聚焦才显蓝框 */
+.ed-list td input, .ed-list td select {
+  width: 100%; min-width: 58px; box-sizing: border-box;
+  padding: 5px 4px; font-size: 13px; text-align: center;
+  border: 1px solid transparent; border-radius: 5px;
+  background: transparent; color: #1f2733; outline: none;
+  font-family: inherit;
+}
+.ed-list td input:hover, .ed-list td select:hover { border-color: #e3e7ec; }
+.ed-list td input:focus, .ed-list td select:focus {
+  border-color: #3b82f6; background: #fff;
+  box-shadow: 0 0 0 2px rgba(59,130,246,.12);
+}
+.ed-list td input[type="date"] { min-width: 130px; }
+.ed-list td.na, .ed-list td.cell-na { color: #c0c5ce; }
+.ed-mini {
+  font-size: 11px; padding: 3px 7px; border-radius: 4px;
+  border: 1px solid #e0e4ea; background: #fff; cursor: pointer; color: #4b5563;
+}
+.ed-mini.del { color: #ef4444; border-color: #fecaca; }
+.ed-empty { text-align: center; color: #9ca3af; padding: 30px 0; font-size: 14px; }
+.ed-tip {
+  font-size: 12px; line-height: 1.7; color: #9aa3b0;
+  padding: 9px 11px; margin: 8px 0 10px;
+  background: #fafbfc; border-left: 3px solid #e1e6ec; border-radius: 4px;
+}
+.ed-stat { font-size: 12px; color: #4b5563; background: #eef2f7; border-radius: 10px; padding: 4px 10px; }
+.ed-bar { background: #fff; box-shadow: 0 1px 0 rgba(0,0,0,.04); }
+.ed-btn {
+  font-size: 13px; padding: 7px 12px; border: 1px solid #e0e4ea; background: #fff;
+  border-radius: 7px; cursor: pointer; color: #374151; line-height: 1.2;
+}
+.ed-btn:active { background: #f3f4f6; }
+.ed-btn.primary { background: #3b82f6; color: #fff; border-color: #3b82f6; font-weight: 500; }
+.ed-btn.ghost { color: #6b7280; }
+
+/* 深色模式：去斑马纹，柔和高对比分层 */
+@media (prefers-color-scheme: dark) {
+  .ed-bar { background: #181a1b; border-bottom-color: #2b2e30; box-shadow: none; }
+  .ed-btn { background: #23262a; border-color: #33373b; color: #d1d5db; }
+  .ed-btn:active { background: #2c3034; }
+  .ed-stat { background: #23262a; color: #9ca3af; }
+  .ed-tip { background: #1d1f21; border-left-color: #33373b; color: #6b7280; }
+  .ed-scroll { background: #191b1c; border-color: #2b2e30; }
+  .ed-list { background: #191b1c; }
+  .ed-list th, .ed-list td { border-bottom-color: #24272a; }
+  .ed-list thead th { background: #1f2224; color: #8b929c; border-bottom-color: #2b2e30; }
+  .ed-list tbody tr { background: #191b1c; }
+  .ed-list tr.repair { background: #22201a; }
+  .ed-list td input, .ed-list td select {
+    background: transparent; color: #e5e7eb; border-color: transparent;
+  }
+  .ed-list td input:hover, .ed-list td select:hover { border-color: #33373b; }
+  .ed-list td input:focus, .ed-list td select:focus { background: #121416; border-color: #60a5fa; }
+  .ed-list td.na, .ed-list td.cell-na { color: #565d6b; }
+  .ed-mini { background: #23262a; border-color: #33373b; color: #9ca3af; }
+  .ed-empty { color: #6b7280; }
+}
 
 /* 编辑弹窗 */
 .ed-mask { position:fixed; inset:0; background:rgba(0,0,0,.4); display:flex;
