@@ -432,7 +432,7 @@ body{ background:var(--bg); color:var(--text); }
   });
 
   /* ---------- 原生能力探测 ---------- */
-  var NATIVE = !!(window.NativeBridge && (NativeBridge.saveFile || NativeBridge.shareFile));
+  var NATIVE = !!(window.NativeBridge && (NativeBridge.saveFile || NativeBridge.shareFile || NativeBridge.pickFile));
   function nativeSave(filename, text){
     if (window.NativeBridge && NativeBridge.saveFile) { try { return NativeBridge.saveFile(filename, text) === true; } catch(e){} }
     return false;
@@ -493,7 +493,10 @@ body{ background:var(--bg); color:var(--text); }
   $('btnExpCopy').addEventListener('click', function () {
     var txt = DB.exportJS();
     var done = function (ok) { msg($('expMsg'), ok ? '✅ 已复制，可粘贴到工程 data.js' : '复制失败，请改用导出文件', ok ? 'ok' : 'err'); };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
+    // APK 里 clipboard API 常因权限/非安全上下文不可用，优先走原生剪贴板
+    var nb = window.NativeBridge;
+    if (nb && nb.copyText) { try { done(nb.copyText(txt) === true); return; } catch (e) {} }
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
       navigator.clipboard.writeText(txt).then(function () { done(true); }, function () { fallbackCopy(txt, done); });
     } else fallbackCopy(txt, done);
   });
@@ -530,7 +533,33 @@ body{ background:var(--bg); color:var(--text); }
     r.addEventListener('change', renderImpWarn);
   });
 
-  $('btnPickFile').addEventListener('click', function () { $('fileInput').click(); });
+  function pickWithNative(){
+    return new Promise(function(resolve){
+      var nb = window.NativeBridge, done=false;
+      function finish(t){ if(!done){done=true; resolve(t||'');} }
+      try {
+        if (nb && nb.pickFile) {
+          var t=setTimeout(function(){ finish(''); }, 8000); // 原生未回调则回退
+          window.__onPicked = function(txt){ clearTimeout(t); finish(txt); };
+          nb.pickFile();
+          setTimeout(function(){ if(!done && (!nb.isPicking || !nb.isPicking())){ clearTimeout(t); finish(''); } }, 300);
+          return;
+        }
+      } catch(e){}
+      finish('');
+    });
+  }
+  $('btnPickFile').addEventListener('click', function () {
+    // APK：<input type=file> 在部分机型不触发文件选择器，优先用原生选择器
+    pickWithNative().then(function(txt){
+      if (txt) {
+        $('impText').value = txt;
+        msg($('impMsg'), '已读取原生选中文件（' + txt.length + ' 字符）' + ($('optPreview').checked ? '，请核对预览' : '，点「确认导入」'), 'info');
+      } else {
+        $('fileInput').click();
+      }
+    });
+  });
   $('fileInput').addEventListener('change', function () {
     var f = this.files && this.files[0];
     if (!f) return;
