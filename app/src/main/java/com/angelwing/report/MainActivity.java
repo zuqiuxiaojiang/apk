@@ -124,13 +124,19 @@ public class MainActivity extends AppCompatActivity {
             if (pickerForImport) {
                 pickerForImport = false;
                 String txt = (resultCode == Activity.RESULT_OK && data != null && data.getData() != null)
-                        ? readText(data.getData()) : null;
+                        ? readUriToString(data.getData()) : null;
                 if (txt == null) txt = "";
                 final String payload = txt;
+                // 用 Base64 传文本：避免引号/换行/中文把 JS 字符串撑破。
+                // JS 侧 window.__onPicked(b64) 自己 atob 解码（见 bridge.js）
+                final String b64 = android.util.Base64.encodeToString(
+                        payload.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                        android.util.Base64.NO_WRAP);
                 webView.evaluateJavascript(
-                        "(function(){try{if(window.__onPicked)window.__onPicked(" + android.util.Base64.encodeToString(
-                                payload.getBytes(java.nio.charset.StandardCharsets.UTF_8), android.util.Base64.NO_WRAP)
-                        + ")}catch(e){}})()", null);
+                        "javascript:(function(){try{"
+                        + "if(window.__onPicked){window.__onPicked('" + b64 + "');}"
+                        + "else{console.error('__onPicked missing');}"
+                        + "}catch(e){console.error(e);}})();", null);
                 return;
             }
             if (filePathCallback != null) {
@@ -267,7 +273,7 @@ public class MainActivity extends AppCompatActivity {
         public boolean copyText(final String text) {
             try {
                 android.content.ClipboardManager cm =
-                        (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                        (android.content.ClipboardManager) getSystemService(android.content.Context.CLIPBOARD_SERVICE);
                 if (cm == null) return false;
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("data.js", text));
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, "已复制到剪贴板", Toast.LENGTH_SHORT).show());
@@ -278,16 +284,14 @@ public class MainActivity extends AppCompatActivity {
         /** 原生打开文件选择器，选中内容通过 JS window.__onPicked(text) 回传 */
         @JavascriptInterface
         public boolean pickFile() {
-            return runOnUiThread(() -> {
-                try {
-                    Intent i = new Intent(Intent.ACTION_GET_CONTENT);
-                    i.addCategory(Intent.CATEGORY_OPENABLE);
-                    i.setType("*/*");
-                    pickerForImport = true;
-                    startActivityForResult(Intent.createChooser(i, "选择 data.js / json"), REQ_FILE_PICK);
-                    return true;
-                } catch (Exception e) { pickerForImport = false; return false; }
-            });
+            try {
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                pickerForImport = true;
+                startActivityForResult(Intent.createChooser(i, "选择 data.js / json"), REQ_FILE_PICK);
+                return true;
+            } catch (Exception e) { pickerForImport = false; return false; }
         }
 
         @JavascriptInterface
