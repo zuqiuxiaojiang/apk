@@ -17,11 +17,34 @@ android {
         resourceConfigurations += ["zh", "zh-rCN"]
     }
 
+    signingConfigs {
+        release {
+            // 用仓库根目录 keystore.properties 里的配置签名；没有该文件则跳过（CI 走环境变量注入的 keystore.jks）
+            def kp = rootProject.file('keystore.properties')
+            if (kp.exists()) {
+                def p2 = new Properties()
+                p2.load(new FileInputStream(kp))
+                storeFile rootProject.file(p2['storeFile'])
+                storePassword p2['storePassword']
+                keyAlias p2['keyAlias']
+                keyPassword p2['keyPassword']
+            } else if (rootProject.file('keystore.jks').exists()) {
+                storeFile rootProject.file('keystore.jks')
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS') ?: 'angelwing'
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
         release {
             // 关闭混淆：纯 WebView 壳，无需混淆，避免误伤
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (signingConfigs.release.storeFile != null && signingConfigs.release.storeFile.exists()) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 
