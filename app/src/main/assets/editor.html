@@ -123,7 +123,34 @@ body{ background:var(--bg); color:var(--text); }
       </thead>
       <tbody id="tbody"></tbody>
     </table>
-  </div>
+  </div><div id="envDiag" style="margin:8px 0;padding:8px 10px;border:1px dashed var(--border,#888);border-radius:6px;font-size:12px;line-height:1.6;opacity:.85">
+<b>环境诊断</b>
+<span id="envDiagTxt">检测中…</span>
+<button type="button" id="btnForceFix" style="margin-left:8px;padding:2px 8px;font-size:12px;cursor:pointer">强制载入21条</button>
+</div>
+<script>
+(function(){
+  var t=[];
+  t.push('data.js:'+(typeof PRODUCTION_DATA!=='undefined'&&PRODUCTION_DATA&&PRODUCTION_DATA.length?('OK '+PRODUCTION_DATA.length+'条'):'未载入'));
+  t.push('内置:'+(window.__FACTORY_DATA__&&window.__FACTORY_DATA__.length?window.__FACTORY_DATA__.length+'条':'无'));
+  var ls='未知';try{window.localStorage.setItem('__t','1');window.localStorage.removeItem('__t');ls='可用';}catch(e){ls='不可用';}
+  t.push('存储:'+ls);
+  t.push('原生:'+(window.NativeBridge?'有':'无'));
+  var el=document.getElementById('envDiagTxt'); if(el) el.textContent=t.join(' | ');
+  var b=document.getElementById('btnForceFix');
+  if(b)b.onclick=function(){
+    try{
+      var d=JSON.parse(JSON.stringify(window.__FACTORY_DATA__||[]));
+      if(!d.length){alert('内置数据也没读到，请确认 factory_data.js 已打包');return;}
+      if(window.DataBridge&&window.DataBridge.replaceAll){window.DataBridge.replaceAll(d);}
+      else if(window.DataBridge&&window.DataBridge.save){window.DataBridge.save(d);}
+      if(window.DataBridge&&window.DataBridge.persist){try{window.DataBridge.persist();}catch(e){}}
+      alert('已强制载入 '+d.length+' 条，即将刷新');
+      location.reload();
+    }catch(e){alert('失败：'+e.message);}
+  };
+})();
+</script>
   <div id="emptyTip" class="ed-empty" style="display:none">暂无记录，点右上角「＋ 新增」开始录入</div>
 
   <div style="margin-top:12px; display:flex; gap:8px;">
@@ -242,6 +269,7 @@ body{ background:var(--bg); color:var(--text); }
 
 <script src="config.js"></script>
 <script src="data.js"></script>
+<script src="factory_data.js"></script>
 <script src="bridge.js"></script>
 <script>
 /* ============================================================
