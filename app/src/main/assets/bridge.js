@@ -217,7 +217,7 @@ window.DataBridge = (function () {
       String(now.getHours()).padStart(2, '0') + ':' +
       String(now.getMinutes()).padStart(2, '0');
     return JS_HEADER.replace('{TIME}', time).replace('{COUNT}', _data.length) +
-      '\nconst PRODUCTION_DATA = [\n' + body + '\n\n];\n';
+      '\nconst PRODUCTION_DATA = [\n' + body + '\n];\n';
   }
 
   function exportJSON() {
@@ -249,6 +249,7 @@ window.DataBridge = (function () {
     // 情形 2：const/let/var PRODUCTION_DATA = [ ... ];
     if (!arr) {
       var m = s.match(/(?:const|let|var)?\s*PRODUCTION_DATA\s*=\s*(\[[\s\S]*?\])\s*;?(?:[^\n\[\]]*)?$/m)
+           || s.match(/(?:const|let|var)\s+PRODUCTION_DATA\s*=\s*(\[[\s\S]*?\]);?/m)
            || (s.charAt(0)==='[' ? [null, s] : null);
       if (m && m[1]) {
         var candidate = m[1]
@@ -281,6 +282,58 @@ window.DataBridge = (function () {
       return true;
     });
     return { rows: rows, skipped: bad, total: arr.length };
+  }
+
+  // 本机记录内查重：返回同日期+班组的已有记录下标（无则 -1）
+  function findDuplicate(rec) {
+    var k = dedupKey(normalize(rec));
+    for (var i = 0; i < _data.length; i++) {
+      if (dedupKey(_data[i]) === k) return i;
+    }
+    return -1;
+  }
+
+  // 导入已解析好的记录行（editor 预览后调用）
+  function importRows(rows, mode) {
+    if (!Array.isArray(rows)) throw new Error('传入的记录不是数组');
+    var clean = rows.map(normalize);
+    var bad = 0;
+    clean = clean.filter(function (r) {
+      if (!r.日期 && !r.班组) { bad++; return false; }
+      return true;
+    });
+    if (mode === 'merge') {
+      var m = mergeRecords(clean);
+      return { mode: 'merge', added: m.added, updated: m.updated, skipped: bad, total: _data.length };
+    }
+    _data = clean;
+    syncGlobal(); persist();
+    return { mode: 'replace', added: clean.length, updated: 0, skipped: bad, total: _data.length };
+  }
+
+  // 按 日期 → 班组顺序 排序（导出前整理用）
+  function sortRecords() {
+    var order = {};
+    for (var i = 0; i < FIELDS.length; i++) {}
+    var teamOrder = (typeof REPORT_CONFIG !== 'undefined' && REPORT_CONFIG.teams) ? REPORT_CONFIG.teams : [];
+    _data.sort(function (a, b) {
+      var d = String(a.日期 || '').localeCompare(String(b.日期 || ''));
+      if (d !== 0) return d;
+      var ia = teamOrder.indexOf(a.班组), ib = teamOrder.indexOf(b.班组);
+      if (ia < 0) ia = 999; if (ib < 0) ib = 999;
+      return ia - ib;
+    });
+    syncGlobal();
+    return _data.length;
+  }
+
+  // 把导出的 data.js 文本设为新的「出厂数据」（复位时回到这份）
+  function setFactoryData(jsText) {
+    try {
+      var r = parseImport(jsText);
+      lsSet(FACTORY_KEY, r.rows);
+      return r.rows.length;
+    } catch (e) { return false; }
   }
 
   function importText(text, mode) {
@@ -316,6 +369,10 @@ window.DataBridge = (function () {
     exportJSON: exportJSON,
     parseImport: parseImport,
     importText: importText,
+    importRows: importRows,
+    findDuplicate: findDuplicate,
+    sortRecords: sortRecords,
+    setFactoryData: setFactoryData,
     stats: stats,
     FIELDS: FIELDS,
     NUM_FIELDS: NUM_FIELDS
