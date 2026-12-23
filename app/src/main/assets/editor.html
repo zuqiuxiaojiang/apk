@@ -493,6 +493,10 @@ body{ background:var(--bg); color:var(--text); }
   $('btnExpCopy').addEventListener('click', function () {
     var txt = DB.exportJS();
     var done = function (ok) { msg($('expMsg'), ok ? '✅ 已复制，可粘贴到工程 data.js' : '复制失败，请改用导出文件', ok ? 'ok' : 'err'); };
+    // WebView 里 clipboard API 常因无 Secure Context / 无权限而失败，优先走原生
+    if (window.NativeBridge && NativeBridge.copyText) {
+      try { done(NativeBridge.copyText(txt) === true); return; } catch (e) {}
+    }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(txt).then(function () { done(true); }, function () { fallbackCopy(txt, done); });
     } else fallbackCopy(txt, done);
@@ -530,7 +534,21 @@ body{ background:var(--bg); color:var(--text); }
     r.addEventListener('change', renderImpWarn);
   });
 
-  $('btnPickFile').addEventListener('click', function () { $('fileInput').click(); });
+  $('btnPickFile').addEventListener('click', function () {
+    // WebView 的 showFileChooser 只对"用户手势里同步调用的真实 input.click()"生效
+    try {
+      var fi = $('fileInput');
+      fi.style.display = 'block';
+      fi.style.position = 'fixed';
+      fi.style.left = '-9999px';
+      fi.style.top = '0';
+      fi.value = '';                       // 允许重复选同一文件
+      fi.click();
+      setTimeout(function () { fi.style.display = 'none'; }, 500);
+    } catch (err) {
+      msg($('impMsg'), '唤起文件选择器失败，可改用下方「粘贴文本」方式', 'err');
+    }
+  });
   $('fileInput').addEventListener('change', function () {
     var f = this.files && this.files[0];
     if (!f) return;
@@ -602,6 +620,16 @@ body{ background:var(--bg); color:var(--text); }
 
   /* ---------- 启动 ---------- */
   render();
+  // 自检：理论上不该出现 0 条（bridge 已回退出厂数据）。万一出现，自动复位一次。
+  try {
+    var _s = DB.stats();
+    if ((!_s.total || _s.total === 0) && DB.factoryCount && DB.factoryCount() > 0) {
+      var n = DB.resetToFactory();
+      render();
+      var tip = $('listMsg') || $('msg');
+      if (tip) { tip.textContent = '⚠️ 本机存档异常，已自动恢复为出厂数据 ' + n + ' 条'; }
+    }
+  } catch (e) {}
 })();
 </script>
 </body>
