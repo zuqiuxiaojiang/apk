@@ -75,15 +75,6 @@ window.DataBridge = (function () {
     return m ? parseFloat(m[0]) : null;
   }
 
-  // 存档是否可用：必须是数组，且至少有一条记录含已知字段（防止旧结构导致空白页）
-  function arrayUsable(a) {
-    if (!Array.isArray(a) || !a.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] && typeof a[i] === 'object' && (a[i].日期 !== undefined || a[i].班组 !== undefined)) return true;
-    }
-    return false;
-  }
-
   function lsGet(key) {
     try {
       var s = localStorage.getItem(key);
@@ -100,13 +91,9 @@ window.DataBridge = (function () {
   // 启动：localStorage 有存档用存档，否则用出厂数据
   function init() {
     var saved = lsGet(STORE_KEY);
-    // 存档为空 / 不是数组 / 字段结构与当前不符（如旧版本存档）时，自动回退到出厂数据，
-    // 避免编辑页打开是一片空白
-    if (!saved || !saved.length || !arrayUsable(saved)) saved = factoryData();
-    _data = saved.map(normalize);
+    _data = (saved && saved.length) ? saved.map(normalize) : factoryData().map(normalize);
     // 记住一份出厂快照，供"恢复出厂"用
-    var f0 = factoryData();
-    if (!arrayUsable(lsGet(FACTORY_KEY))) lsSet(FACTORY_KEY, f0.length ? f0 : _data);
+    if (!lsGet(FACTORY_KEY)) lsSet(FACTORY_KEY, factoryData());
     syncGlobal();
     return _data;
   }
@@ -319,7 +306,6 @@ window.DataBridge = (function () {
       var m = mergeRecords(clean);
       return { mode: 'merge', added: m.added, updated: m.updated, skipped: bad, total: _data.length };
     }
-    if (!clean.length) throw new Error('没解析到有效记录，请检查内容');
     _data = clean;
     syncGlobal(); persist();
     return { mode: 'replace', added: clean.length, updated: 0, skipped: bad, total: _data.length };
@@ -352,7 +338,6 @@ window.DataBridge = (function () {
 
   function importText(text, mode) {
     var res = parseImport(text);
-    if (!res.rows.length) throw new Error('没解析到有效记录，请检查内容');
     if (mode === 'merge') {
       var m = mergeRecords(res.rows);
       syncGlobal(); persist();
