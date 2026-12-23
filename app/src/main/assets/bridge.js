@@ -44,16 +44,7 @@ window.DataBridge = (function () {
   // 取 data.js 里的出厂数据（页面里 const PRODUCTION_DATA 已存在）
   function factoryData() {
     try {
-      if (typeof PRODUCTION_DATA !== 'undefined' && PRODUCTION_DATA && PRODUCTION_DATA.length) {
-      return JSON.parse(JSON.stringify(PRODUCTION_DATA));
-    }
-    // 物理兜底：data.js 没加载成功时用编译期内联的 21 条（window.__FACTORY_DATA__）
-    try {
-      if (window.__FACTORY_DATA__ && window.__FACTORY_DATA__.length) {
-        return JSON.parse(JSON.stringify(window.__FACTORY_DATA__));
-      }
-    } catch (e) {}
-    return [];
+      return JSON.parse(JSON.stringify(typeof PRODUCTION_DATA !== 'undefined' ? PRODUCTION_DATA : []));
     } catch (e) {
       return [];
     }
@@ -84,15 +75,6 @@ window.DataBridge = (function () {
     return m ? parseFloat(m[0]) : null;
   }
 
-  // 存档是否可用：必须是数组，且至少有一条记录含已知字段（防止旧结构导致空白页）
-  function arrayUsable(a) {
-    if (!Array.isArray(a) || !a.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] && typeof a[i] === 'object' && (a[i].日期 !== undefined || a[i].班组 !== undefined)) return true;
-    }
-    return false;
-  }
-
   function lsGet(key) {
     try {
       var s = localStorage.getItem(key);
@@ -109,13 +91,9 @@ window.DataBridge = (function () {
   // 启动：localStorage 有存档用存档，否则用出厂数据
   function init() {
     var saved = lsGet(STORE_KEY);
-    // 存档为空 / 不是数组 / 字段结构与当前不符（如旧版本存档）时，自动回退到出厂数据，
-    // 避免编辑页打开是一片空白
-    if (!saved || !saved.length || !arrayUsable(saved)) saved = factoryData();
-    _data = saved.map(normalize);
+    _data = (saved && saved.length) ? saved.map(normalize) : factoryData().map(normalize);
     // 记住一份出厂快照，供"恢复出厂"用
-    var f0 = factoryData();
-    if (!arrayUsable(lsGet(FACTORY_KEY))) lsSet(FACTORY_KEY, f0.length ? f0 : _data);
+    if (!lsGet(FACTORY_KEY)) lsSet(FACTORY_KEY, factoryData());
     syncGlobal();
     return _data;
   }
@@ -239,7 +217,7 @@ window.DataBridge = (function () {
       String(now.getHours()).padStart(2, '0') + ':' +
       String(now.getMinutes()).padStart(2, '0');
     return JS_HEADER.replace('{TIME}', time).replace('{COUNT}', _data.length) +
-      '\nconst PRODUCTION_DATA = [\n' + body + '\n];\n';
+      '\nconst PRODUCTION_DATA = [\n' + body + '\n\n];\n';
   }
 
   function exportJSON() {
@@ -271,7 +249,6 @@ window.DataBridge = (function () {
     // 情形 2：const/let/var PRODUCTION_DATA = [ ... ];
     if (!arr) {
       var m = s.match(/(?:const|let|var)?\s*PRODUCTION_DATA\s*=\s*(\[[\s\S]*?\])\s*;?(?:[^\n\[\]]*)?$/m)
-           || s.match(/(?:const|let|var)\s+PRODUCTION_DATA\s*=\s*(\[[\s\S]*?\]);?/m)
            || (s.charAt(0)==='[' ? [null, s] : null);
       if (m && m[1]) {
         var candidate = m[1]
@@ -306,62 +283,8 @@ window.DataBridge = (function () {
     return { rows: rows, skipped: bad, total: arr.length };
   }
 
-  // 本机记录内查重：返回同日期+班组的已有记录下标（无则 -1）
-  function findDuplicate(rec) {
-    var k = dedupKey(normalize(rec));
-    for (var i = 0; i < _data.length; i++) {
-      if (dedupKey(_data[i]) === k) return i;
-    }
-    return -1;
-  }
-
-  // 导入已解析好的记录行（editor 预览后调用）
-  function importRows(rows, mode) {
-    if (!Array.isArray(rows)) throw new Error('传入的记录不是数组');
-    var clean = rows.map(normalize);
-    var bad = 0;
-    clean = clean.filter(function (r) {
-      if (!r.日期 && !r.班组) { bad++; return false; }
-      return true;
-    });
-    if (mode === 'merge') {
-      var m = mergeRecords(clean);
-      return { mode: 'merge', added: m.added, updated: m.updated, skipped: bad, total: _data.length };
-    }
-    if (!clean.length) throw new Error('没解析到有效记录，请检查内容');
-    _data = clean;
-    syncGlobal(); persist();
-    return { mode: 'replace', added: clean.length, updated: 0, skipped: bad, total: _data.length };
-  }
-
-  // 按 日期 → 班组顺序 排序（导出前整理用）
-  function sortRecords() {
-    var order = {};
-    for (var i = 0; i < FIELDS.length; i++) {}
-    var teamOrder = (typeof REPORT_CONFIG !== 'undefined' && REPORT_CONFIG.teams) ? REPORT_CONFIG.teams : [];
-    _data.sort(function (a, b) {
-      var d = String(a.日期 || '').localeCompare(String(b.日期 || ''));
-      if (d !== 0) return d;
-      var ia = teamOrder.indexOf(a.班组), ib = teamOrder.indexOf(b.班组);
-      if (ia < 0) ia = 999; if (ib < 0) ib = 999;
-      return ia - ib;
-    });
-    syncGlobal();
-    return _data.length;
-  }
-
-  // 把导出的 data.js 文本设为新的「出厂数据」（复位时回到这份）
-  function setFactoryData(jsText) {
-    try {
-      var r = parseImport(jsText);
-      lsSet(FACTORY_KEY, r.rows);
-      return r.rows.length;
-    } catch (e) { return false; }
-  }
-
   function importText(text, mode) {
     var res = parseImport(text);
-    if (!res.rows.length) throw new Error('没解析到有效记录，请检查内容');
     if (mode === 'merge') {
       var m = mergeRecords(res.rows);
       syncGlobal(); persist();
@@ -393,10 +316,6 @@ window.DataBridge = (function () {
     exportJSON: exportJSON,
     parseImport: parseImport,
     importText: importText,
-    importRows: importRows,
-    findDuplicate: findDuplicate,
-    sortRecords: sortRecords,
-    setFactoryData: setFactoryData,
     stats: stats,
     FIELDS: FIELDS,
     NUM_FIELDS: NUM_FIELDS
