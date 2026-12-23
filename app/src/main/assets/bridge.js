@@ -44,7 +44,16 @@ window.DataBridge = (function () {
   // 取 data.js 里的出厂数据（页面里 const PRODUCTION_DATA 已存在）
   function factoryData() {
     try {
-      return JSON.parse(JSON.stringify(typeof PRODUCTION_DATA !== 'undefined' ? PRODUCTION_DATA : []));
+      if (typeof PRODUCTION_DATA !== 'undefined' && PRODUCTION_DATA && PRODUCTION_DATA.length) {
+      return JSON.parse(JSON.stringify(PRODUCTION_DATA));
+    }
+    // 物理兜底：data.js 没加载成功时用编译期内联的 21 条（window.__FACTORY_DATA__）
+    try {
+      if (window.__FACTORY_DATA__ && window.__FACTORY_DATA__.length) {
+        return JSON.parse(JSON.stringify(window.__FACTORY_DATA__));
+      }
+    } catch (e) {}
+    return [];
     } catch (e) {
       return [];
     }
