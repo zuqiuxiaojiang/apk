@@ -37,17 +37,6 @@ import java.nio.charset.CharsetDecoder;
  *   2. WebChromeClient.onShowFileChooser —— 让 <input type="file"> 能调起系统文件选择器
  *   3. 导出：网页生成 data.js 文本 → 经 JS 接口写入 Downloads / 或走系统分享
  */
-
-
-
-/**
- * 主界面：WebView 壳。
- *
- * 相比纯查看版，这里额外提供三条原生通道（网页侧可优雅降级，不依赖也必须能跑）：
- *   1. NativeBridge  —— @JavascriptInterface，供网页调用原生toast/导出/读文件
- *   2. WebChromeClient.onShowFileChooser —— 让 <input type="file"> 能调起系统文件选择器
- *   3. 导出：网页生成 data.js 文本 → 经 JS 接口写入 Downloads / 或走系统分享
- */
 public class MainActivity extends AppCompatActivity {
 
     private static final String TAG = "ReportWebView";
@@ -58,7 +47,6 @@ public class MainActivity extends AppCompatActivity {
 
     /** 文件选择回调（供 WebChromeClient 用） */
     private ValueCallback<Uri[]> filePathCallback;
-    private volatile boolean pickerForImport = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -95,7 +83,19 @@ public class MainActivity extends AppCompatActivity {
             public boolean onShowFileChooser(WebView view,
                                              ValueCallback<Uri[]> cb,
                                              FileChooserParams params) {
-                return showFilePicker(cb);
+                if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+                filePathCallback = cb;
+                try {
+                    Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("*/*");
+                    startActivityForResult(Intent.createChooser(i, "选择 data.js / JSON 文件"), REQ_FILE_PICK);
+                } catch (Exception e) {
+                    Log.e(TAG, "文件选择器调起失败", e);
+                    filePathCallback = null;
+                    return false;
+                }
+                return true;
             }
         });
 
@@ -119,49 +119,16 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        try {
         if (requestCode == REQ_FILE_PICK) {
-            if (pickerForImport) {
-                pickerForImport = false;
-                String txt = (resultCode == Activity.RESULT_OK && data != null && data.getData() != null)
-                        ? readUriToString(data.getData()) : null;
-                if (txt == null) txt = "";
-                final String payload = txt;
-                // 用 Base64 传文本：避免引号/换行/中文把 JS 字符串撑破。
-                // JS 侧 window.__onPicked(b64) 自己 atob 解码（见 bridge.js）
-                final String b64 = android.util.Base64.encodeToString(
-                        payload.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                        android.util.Base64.NO_WRAP);
-                webView.evaluateJavascript(
-                        "javascript:(function(){try{"
-                        + "if(window.__onPicked){window.__onPicked('" + b64 + "');}"
-                        + "else{console.error('__onPicked missing');}"
-                        + "}catch(e){console.error(e);}})();", null);
-                return;
-            }
             if (filePathCallback != null) {
-                filePathCallback.onReceiveValue(null);
+                Uri[] result = null;
+                if (resultCode == Activity.RESULT_OK && data != null) {
+                    Uri u = data.getData();
+                    if (u != null) result = new Uri[]{u};
+                }
+                filePathCallback.onReceiveValue(result);
                 filePathCallback = null;
             }
-            }
-        } catch (Exception ignored) {}
-    }
-
-    /** 网页 <input type="file"> 触发的选文件 */
-    @SuppressWarnings("unused")
-    private boolean showFilePicker(ValueCallback<Uri[]> cb) {
-        if (filePathCallback != null) filePathCallback.onReceiveValue(null);
-        filePathCallback = cb;
-        try {
-            Intent i = new Intent(Intent.ACTION_GET_CONTENT);
-            i.addCategory(Intent.CATEGORY_OPENABLE);
-            i.setType("*/*");
-            startActivityForResult(Intent.createChooser(i, "选择 data.js / JSON 文件"), REQ_FILE_PICK);
-            return true;
-        } catch (Exception e) {
-            Log.e(TAG, "文件选择器调起失败", e);
-            filePathCallback = null;
-            return false;
         }
     }
 
@@ -227,6 +194,23 @@ public class MainActivity extends AppCompatActivity {
 
         /** 系统分享（可发到微信/网盘/邮件等） */
         @JavascriptInterface
+        @JavascriptInterface
+        public boolean copyText(final String text) {
+            try {
+                android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager) getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                if (cm == null) return false;
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("data", text));
+                return true;
+            } catch (Throwable e) { Log.e(TAG, "copyText 失败", e); return false; }
+        }
+
+        @JavascriptInterface
+        public String getFactoryData() {
+            try { return readUriToString(android.net.Uri.parse("file:///android_asset/data.js")); }
+            catch (Throwable e) { Log.e(TAG, "getFactoryData 失败", e); return ""; }
+        }
+
         public void shareText(final String title, final String content) {
             runOnUiThread(() -> {
                 try {
@@ -267,35 +251,6 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
         }
-
-        /** 复制文本到剪贴板（WebView 里 clipboard API 常不可用） */
-        @JavascriptInterface
-        public boolean copyText(final String text) {
-            try {
-                android.content.ClipboardManager cm =
-                        (android.content.ClipboardManager) getSystemService(android.content.Context.CLIPBOARD_SERVICE);
-                if (cm == null) return false;
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("data.js", text));
-                runOnUiThread(() -> Toast.makeText(MainActivity.this, "已复制到剪贴板", Toast.LENGTH_SHORT).show());
-                return true;
-            } catch (Exception e) { return false; }
-        }
-
-        /** 原生打开文件选择器，选中内容通过 JS window.__onPicked(text) 回传 */
-        @JavascriptInterface
-        public boolean pickFile() {
-            try {
-                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
-                i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("*/*");
-                pickerForImport = true;
-                startActivityForResult(Intent.createChooser(i, "选择 data.js / json"), REQ_FILE_PICK);
-                return true;
-            } catch (Exception e) { pickerForImport = false; return false; }
-        }
-
-        @JavascriptInterface
-        public boolean isPicking() { return pickerForImport; }
 
         /** 返回当前 App 版本/环境信息（排错用） */
         @JavascriptInterface
