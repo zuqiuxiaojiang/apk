@@ -122,7 +122,9 @@ def check_file(path):
 
     # 2) 字符串是否单行闭合（长字符串跨行往往是拼接漏了引号）
     for idx, l in enumerate(lines, 1):
-        body = re.sub(r'//.*$', '', l)
+        # 先摘掉字符串字面量，避免 http:// 里的 // 被误判成行注释
+        body = re.sub(r'"(?:[^"\\]|\\.)*"', '""', l)
+        body = re.sub(r'//.*$', '', body)
         if body.count('"') % 2 != 0:
             # 允许行尾以 + 续接
             if not re.search(r'[+\-,;{(]\s*$', body):
