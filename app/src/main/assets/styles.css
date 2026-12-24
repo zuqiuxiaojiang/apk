@@ -367,6 +367,16 @@ html[data-theme="light"] .ed-list th { background:#f5f7fa !important; color:#111
 html[data-theme="light"] .ed-list td { border-bottom-color:#f1f3f6 !important; }
 html[data-theme="light"] .ed-list input, html[data-theme="light"] .ed-list select { color:#111318 !important; }
 html[data-theme="light"] .ed-empty { color:#9ca3af !important; }
+html[data-theme="light"] .ed-bar { background:#fff !important; border-bottom-color:#e5e7eb !important; }
+html[data-theme="light"] .ed-bar-inner { background:#fff !important; }
+html[data-theme="light"] .ed-btn { background:#f9fafb !important; border-color:#d1d5db !important; color:#111827 !important; }
+html[data-theme="light"] .ed-btn.primary { background:#3b82f6 !important; border-color:#3b82f6 !important; color:#fff !important; }
+html[data-theme="light"] .ed-tip, html[data-theme="light"] .ed-note { background:#f8fafc !important; border-color:#cbd5e1 !important; color:#6b7280 !important; }
+html[data-theme="light"] .ed-stat { background:#eef2f7 !important; color:#4b5563 !important; }
+html[data-theme="light"] .ed-mini { background:#fff !important; border-color:#d1d5db !important; color:#374151 !important; }
+html[data-theme="light"] .ed-list tbody tr { background:#fff !important; }
+html[data-theme="light"] .ed-list tr.repair td { background:#fff8ee !important; }
+html[data-theme="light"] .theme-switch { background:#fff !important; border-color:#e5e7eb !important; }
 
 /* --- 强制夜晚 --- */
 html[data-theme="dark"] body { background:#121314 !important; color:#e6e8ea !important; }
