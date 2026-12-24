@@ -57,7 +57,7 @@ const REPORT_CONFIG = {
    *   【C】隐形字符：accept / prefill 都填 '\uE000'
    */
   password: {
-    enabled: true,
+    enabled: false,
     accept: ['biang', 'ㄅㄧㄤ', '𰻝', '𰻞',"\uE039"],
     prefill: '\uE039',
     maxAttempts: 3,
