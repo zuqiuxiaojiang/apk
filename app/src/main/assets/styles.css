@@ -131,16 +131,10 @@ img {
 
 #app table { margin: 10px 0; }
 #app th, #app td { text-align: center; padding: 5px 10px; }
-#app th { background: #f4f4f4; }
+#app th { background: #f5f7fa; color: #111318; }
 
 #app .legend td:first-child { font-size: 20px; }
 
-@media (prefers-color-scheme: dark) {
-  body { background: #181a1b; color: #e8e6e3; }
-  #app th { background: #2a2d2f; }
-  #app th, #app td { border-color: #3a3d3f; }
-  a { color: #6aa9ff; }
-}
 
 /* ───────────── ③ 密码模态框 ───────────── */
 
@@ -299,31 +293,6 @@ img {
 .pw-btn-ghost:hover { background: #f3f4f6; color: #1f2937; }
 
 /* 深色模式 */
-@media (prefers-color-scheme: dark) {
-  .pw-card {
-    background: #1f2937;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-  }
-  .pw-title  { color: #f3f4f6; }
-  .pw-hint   { color: #9ca3af; }
-  .pw-input  {
-    background: #111827;
-    border-color: #374151;
-    color: #f3f4f6;
-  }
-  .pw-input:focus {
-    border-color: #60a5fa;
-    background: #111827;
-    box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.2);
-  }
-  .pw-input.error { background: #3f1d1d; border-color: #f87171; }
-  .pw-eye  { color: #9ca3af; }
-  .pw-eye:hover  { background: #374151; color: #f3f4f6; }
-  .pw-eye:active { background: #4b5563; }
-  .pw-message.info { color: #9ca3af; }
-  .pw-btn-ghost  { color: #9ca3af; border-color: #374151; }
-  .pw-btn-ghost:hover { background: #374151; color: #f3f4f6; }
-}
 
 @media (max-width: 480px) {
   .pw-card { padding: 26px 22px 20px; border-radius: 14px; }
@@ -345,65 +314,3 @@ img {
 .data-edit-btn:active { background: #2563eb; }
 .data-tip { font-size: 12px; color: #6b7280; }
 
-/* ============================================================
- *  全局页面模式：白天 / 夜晚 / 自动
- *  theme.js 在 <html> 上写 data-theme="light|dark"
- *  这里只做「属性强制」，不写 data-theme 时仍走原来的
- *  prefers-color-scheme 媒体查询，行为完全向后兼容
- * ============================================================ */
-:root { --th-bg: #ffffff; --th-fg: #111318; --th-card: #f5f7fa; --th-line: #e5e7eb; --th-muted: #6b7280; --th-accent: #2f6fed; }
-html[data-theme="dark"]  { --th-bg:#121314; --th-fg:#e6e8ea; --th-card:#191b1c; --th-line:#2b2e30; --th-muted:#9aa0a6; --th-accent:#4d8cff; }
-html[data-theme="light"] { --th-bg:#ffffff; --th-fg:#111318; --th-card:#f5f7fa; --th-line:#e5e7eb; --th-muted:#6b7280; --th-accent:#2f6fed; }
-
-/* --- 强制白天：覆盖掉原有的深色媒体查询 --- */
-html[data-theme="light"] body { background:#fff !important; color:#111318 !important; }
-html[data-theme="light"] h1, html[data-theme="light"] h2, html[data-theme="light"] h3 { color:#111318 !important; }
-html[data-theme="light"] table { background:#fff !important; }
-html[data-theme="light"] th { background:#f5f7fa !important; color:#111318 !important; }
-html[data-theme="light"] td { border-color:#e5e7eb !important; }
-html[data-theme="light"] a { color:#2f6fed !important; }
-html[data-theme="light"] .ed-scroll { background:#fff !important; border-color:#e5e7eb !important; }
-html[data-theme="light"] .ed-list th { background:#f5f7fa !important; color:#111318 !important; border-bottom-color:#e5e7eb !important; }
-html[data-theme="light"] .ed-list td { border-bottom-color:#f1f3f6 !important; }
-html[data-theme="light"] .ed-list input, html[data-theme="light"] .ed-list select { color:#111318 !important; }
-html[data-theme="light"] .ed-empty { color:#9ca3af !important; }
-html[data-theme="light"] .ed-bar { background:#fff !important; border-bottom-color:#e5e7eb !important; }
-html[data-theme="light"] .ed-bar-inner { background:#fff !important; }
-html[data-theme="light"] .ed-btn { background:#f9fafb !important; border-color:#d1d5db !important; color:#111827 !important; }
-html[data-theme="light"] .ed-btn.primary { background:#3b82f6 !important; border-color:#3b82f6 !important; color:#fff !important; }
-html[data-theme="light"] .ed-tip, html[data-theme="light"] .ed-note { background:#f8fafc !important; border-color:#cbd5e1 !important; color:#6b7280 !important; }
-html[data-theme="light"] .ed-stat { background:#eef2f7 !important; color:#4b5563 !important; }
-html[data-theme="light"] .ed-mini { background:#fff !important; border-color:#d1d5db !important; color:#374151 !important; }
-html[data-theme="light"] .ed-list tbody tr { background:#fff !important; }
-html[data-theme="light"] .ed-list tr.repair td { background:#fff8ee !important; }
-html[data-theme="light"] .theme-switch { background:#fff !important; border-color:#e5e7eb !important; }
-
-/* --- 强制夜晚 --- */
-html[data-theme="dark"] body { background:#121314 !important; color:#e6e8ea !important; }
-html[data-theme="dark"] h1, html[data-theme="dark"] h2, html[data-theme="dark"] h3 { color:#e6e8ea !important; }
-html[data-theme="dark"] table { background:#121314 !important; }
-html[data-theme="dark"] th { background:#1c1f21 !important; color:#e6e8ea !important; }
-html[data-theme="dark"] td { border-color:#2b2e30 !important; }
-html[data-theme="dark"] a { color:#4d8cff !important; }
-html[data-theme="dark"] .ed-tip, html[data-theme="dark"] .ed-note { background:#16181a !important; border-color:#2b2e30 !important; color:#9aa0a6 !important; }
-html[data-theme="dark"] .ed-scroll { background:#191b1c !important; border-color:#2b2e30 !important; }
-html[data-theme="dark"] .ed-list { background:#191b1c !important; }
-html[data-theme="dark"] .ed-list th { background:#1c1f21 !important; color:#e6e8ea !important; border-bottom-color:#2b2e30 !important; }
-html[data-theme="dark"] .ed-list td { border-bottom-color:#24272a !important; color:#e6e8ea !important; }
-html[data-theme="dark"] .ed-list input, html[data-theme="dark"] .ed-list select {
-  background:transparent !important; color:#e6e8ea !important; border-color:transparent !important; }
-html[data-theme="dark"] .ed-list input:focus, html[data-theme="dark"] .ed-list select:focus {
-  background:#121314 !important; border-color:#4d8cff !important; }
-html[data-theme="dark"] .ed-list tr.repair td { background:#241d12 !important; }
-html[data-theme="dark"] .ed-empty { color:#9aa0a6 !important; }
-html[data-theme="dark"] .ed-bar button { background:#24272a !important; border-color:#34383c !important; color:#e6e8ea !important; }
-html[data-theme="dark"] .ed-bar button.primary { background:#2f6fed !important; border-color:#2f6fed !important; color:#fff !important; }
-html[data-theme="dark"] .data-tip { color:#9aa0a6 !important; }
-
-/* --- 切换器 --- */
-.theme-switch { display:inline-flex; border:1px solid var(--th-line); border-radius:8px; overflow:hidden; background:var(--th-card); }
-.theme-opt { appearance:none; border:0; background:transparent; padding:5px 10px; font-size:12px;
-  color:var(--th-muted); cursor:pointer; line-height:1.4; white-space:nowrap; }
-.theme-opt + .theme-opt { border-left:1px solid var(--th-line); }
-.theme-opt.on { background:var(--th-accent); color:#fff; font-weight:600; }
-.theme-bar { display:flex; align-items:center; gap:8px; justify-content:flex-end; padding:6px 0 2px; }
