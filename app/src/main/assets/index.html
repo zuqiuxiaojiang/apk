@@ -16,7 +16,6 @@
 <script src="data.js"></script>
 <!-- 桥接层：可编辑数据源 + 导入导出（可选，缺失时自动回落到 data.js） -->
 <script src="bridge.js"></script>
-<script src="theme.js"></script>
 </head>
 <body>
 <div id="app"></div>
@@ -346,12 +345,6 @@ function renderHeader() {
   const nav = h('h3');
   REPORT_CONFIG.navLinks.forEach(l => nav.appendChild(h('a', { href: l.url }, l.text)));
   app.appendChild(nav);
-  const tb = h('div', { class: 'theme-bar' });
-  const sw = h('div', { class: 'theme-switch' });
-  sw.setAttribute('data-theme-switch', '1');
-  tb.appendChild(sw);
-  app.appendChild(tb);
-  if (window.Theme && Theme.mount) Theme.mount();
 }
 
 function renderLegend() {
