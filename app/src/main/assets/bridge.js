@@ -31,6 +31,8 @@ window.DataBridge = (function () {
 
   var STORE_KEY = 'production_data_v1';
   var FACTORY_KEY = 'production_factory_v1';
+  var SIG_KEY = 'aw_data_sig';
+  var CLEAR_KEY = 'aw_cleared';
 
   // 记录的规范字段顺序（导出时严格按此顺序，保证与 data.js 一致）
   var FIELDS = ['日期', '班组', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分'];
@@ -42,12 +44,22 @@ window.DataBridge = (function () {
   /* ---------- 内部工具 ---------- */
 
   // 取 data.js 里的出厂数据（页面里 const PRODUCTION_DATA 已存在）
-  function factoryData() {
+  // 出厂数据 = 页面首次加载时 assets/data.js 的原始内容。
+  // 必须在 init() 之前抓快照并冻结：之后 syncGlobal() 会把
+  // window.PRODUCTION_DATA 改指向“当前库”，再读它就拿不到出厂数据了
+  // （曾导致：导入/新增后快照被当前库覆盖，复位与签名判断全部失真）。
+  var _FACTORY_SNAPSHOT = null;
+  function captureFactory() {
+    if (_FACTORY_SNAPSHOT) return _FACTORY_SNAPSHOT;
     try {
-      return JSON.parse(JSON.stringify(typeof PRODUCTION_DATA !== 'undefined' ? PRODUCTION_DATA : []));
-    } catch (e) {
-      return [];
-    }
+      var raw = (typeof PRODUCTION_DATA !== 'undefined' && PRODUCTION_DATA) ? PRODUCTION_DATA : [];
+      _FACTORY_SNAPSHOT = JSON.parse(JSON.stringify(raw));
+    } catch (e) { _FACTORY_SNAPSHOT = []; }
+    return _FACTORY_SNAPSHOT;
+  }
+  function factoryData() {
+    try { return JSON.parse(JSON.stringify(captureFactory() || [])); }
+    catch (e) { return []; }
   }
 
   // 规范化一条记录：补齐字段、数值转型
@@ -85,17 +97,43 @@ window.DataBridge = (function () {
     try { localStorage.setItem(key, JSON.stringify(val)); return true; }
     catch (e) { return false; }
   }
+  function lsRemove(k) { try { localStorage.removeItem(k); } catch (e) {} }
 
   /* ---------- 初始化 ---------- */
 
   // 启动：localStorage 有存档用存档，否则用出厂数据
   function init() {
+    captureFactory();                 // 先冻结合厂数据，再往下走
+    var cur = factoryData();
+    var curSig = sigOf(cur);
     var saved = lsGet(STORE_KEY);
-    _data = (saved && saved.length) ? saved.map(normalize) : factoryData().map(normalize);
-    // 记住一份出厂快照，供"恢复出厂"用
-    if (!lsGet(FACTORY_KEY)) lsSet(FACTORY_KEY, factoryData());
+
+    // 出厂快照自愈：旧版首次启动把当时的 data.js 钉进 localStorage，
+    // 之后 data.js 增补数据也读不到，"清空/复位"总是回到旧条数。
+    var snap = lsGet(FACTORY_KEY);
+    if (!snap || sigOf(snap) !== curSig) lsSet(FACTORY_KEY, cur);
+
+    // 存档签名不符（data.js 已升级）→ 采用新的出厂数据
+    var ss = lsGet(SIG_KEY);
+    if (ss && ss !== curSig) { saved = null; }
+    if (!ss && lsGet(CLEAR_KEY) && !saved) { _data = []; persist(); return _data; }
+    _data = (saved && saved.length) ? saved.map(normalize) : cur.map(normalize);
+    lsSet(SIG_KEY, curSig);
+    lsRemove(CLEAR_KEY);
     syncGlobal();
     return _data;
+  }
+
+  // 只用于识别「data.js 文件本身被换过」：条数 + 首末两条 日期|班组。
+  // 故意不哈希全部内容——否则用户删改几条后签名就变，重启会被
+  // 误判成「出厂数据升级」，本地存档被整包丢弃（曾导致导入后变回旧数据）。
+  function sigOf(arr) {
+    try {
+      var list = arr || [];
+      var n = list.length;
+      var head = n ? ((list[0]['日期'] || '') + '|' + (list[0]['班组'] || '')) : '';
+      var tail = n > 1 ? ((list[n - 1]['日期'] || '') + '|' + (list[n - 1]['班组'] || '')) : '';
+    } catch (e) { return '0:'; }
   }
 
   // 把当前数据写回全局变量（让原统计代码无感读取）
@@ -125,6 +163,7 @@ window.DataBridge = (function () {
     if (idx < 0 || idx >= _data.length) return false;
     _data.splice(idx, 1);
     syncGlobal();
+    persist();          // 删除也要落盘，否则重启后记录又回来了
     return true;
   }
 
@@ -159,17 +198,59 @@ window.DataBridge = (function () {
     return { added: added, updated: updated };
   }
 
-  function persist() { return lsSet(STORE_KEY, _data); }
+  var _storeWarned = false;
+  function persist() {
+    var ok = lsSet(STORE_KEY, _data);
+    if (ok) {
+      // 有任何成功写入（导入/新增/复位）→ 解除“清空标记”，否则重启会被当成清空态
+      try { localStorage.removeItem(CLEAR_KEY); } catch (e0) {}
+    }
+    if (!ok && !_storeWarned) {
+      _storeWarned = true;
+      var kb = 0;
+      try { kb = Math.round(JSON.stringify(_data).length / 1024); } catch (e) {}
+      var msg = '本地存储写入失败（当前约 ' + kb + 'KB）。数据本次仍在，但重启可能丢失。\n'
+              + '建议：导出备份后，分批导入（可先导入一半，用「合并」模式再导另一半）。';
+      if (typeof alert === 'function') alert(msg);
+      if (typeof console !== 'undefined' && console.warn) console.warn(msg);
+    }
+    return ok;
+  }
+  // 本地存储可用余量估算（KB）：用于导入前预检
+  function storageInfo() {
+    var used = 0, quota = 0;
+    try {
+      for (var k in localStorage) if (localStorage.hasOwnProperty(k)) used += (localStorage[k] || '').length;
+      quota = 5 * 1024 * 1024; // WebView 常见 5MB 配额
+    } catch (e) {}
+    return { usedKB: Math.round(used / 1024), quotaKB: Math.round(quota / 1024),
+             dataKB: Math.round(JSON.stringify(_data).length / 1024) };
+  }
 
   function resetToFactory() {
-    var f = lsGet(FACTORY_KEY) || factoryData();
-    _data = f.map(normalize);
+    var cur = factoryData();
+    lsSet(FACTORY_KEY, cur);
+    lsSet(SIG_KEY, sigOf(cur));
+    _data = cur.map(normalize);
     syncGlobal();
     persist();
     return _data.length;
   }
 
-  function clearAll() { _data = []; syncGlobal(); persist(); }
+  // 真·清空：不回填任何出厂数据，清成 0 条
+  function clearAll() {
+    _data = [];
+    syncGlobal();
+    try {
+      localStorage.removeItem(STORE_KEY);
+      localStorage.removeItem(SIG_KEY);
+      localStorage.setItem(CLEAR_KEY, "1");
+    } catch (e) {}
+    persist();
+    return _data.length;
+  }
+
+  function factoryCount() { return factoryData().length; }
 
   /* ---------- 序列化：导出成 data.js 兼容格式 ---------- */
 
@@ -239,6 +320,24 @@ window.DataBridge = (function () {
     s = s.replace(/^```[a-zA-Z]*\s*/, '').replace(/```\s*$/, '').trim();
 
     var arr = null;
+    // 提取数组时按括号配对截取（文件里注释/字符串中出现 ] 不会把数组截断）
+    function extractArray(t) {
+      var st = t.indexOf('[');
+      if (st < 0) return null;
+      var d = 0, q = null, esc = false, lineC = false, blockC = false;
+      for (var i = st; i < t.length; i++) {
+        var c = t[i], nxt = t[i + 1];
+        if (lineC) { if (c === '\n') lineC = false; continue; }
+        if (blockC) { if (c === '*' && nxt === '/') { blockC = false; i++; } continue; }
+        if (q) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === q) q = null; continue; }
+        if (c === '/' && nxt === '/') { lineC = true; i++; continue; }
+        if (c === '/' && nxt === '*') { blockC = true; i++; continue; }
+        if (c === '"' || c === "'" || c === '`') { q = c; continue; }
+        if (c === '[') d++;
+        else if (c === ']') { d--; if (d === 0) return t.slice(st, i + 1); }
+      }
+      return null;
+    }
 
     // 情形 1：去掉行注释后，尝试整体当 JSON（纯数组）
     var noComment = s.replace(/^\s*\/\/.*$/gm, '').trim();
@@ -248,10 +347,12 @@ window.DataBridge = (function () {
 
     // 情形 2：const/let/var PRODUCTION_DATA = [ ... ];
     if (!arr) {
-      var m = s.match(/(?:const|let|var)?\s*PRODUCTION_DATA\s*=\s*(\[[\s\S]*?\])\s*;?(?:[^\n\[\]]*)?$/m)
-           || (s.charAt(0)==='[' ? [null, s] : null);
-      if (m && m[1]) {
-        var candidate = m[1]
+      var m = extractArray(s);
+      if (s.charAt(0) !== '[' && !/(?:const|let|var)?\s*PRODUCTION_DATA\s*=/m.test(s)) m = null;
+      if (!m && s.charAt(0) === '[') m = s;
+      if (m) {
+        var candidate = (typeof m === 'string' ? m : m)
+          .replace(/\/\*[\s\S]*?\*\//g, '')  // 去块注释
           .replace(/^\s*\/\/.*$/gm, '')      // 去行注释
           .replace(/,\s*([}\]])/g, '$1')     // 去尾逗号
           .replace(/'/g, '"');               // 单引号 → 双引号
@@ -262,9 +363,12 @@ window.DataBridge = (function () {
     // 情形 3：用 Function 沙箱求值（能处理注释、单引号、尾逗号等 JS 特有写法）
     if (!arr) {
       try {
-        var sandbox = null;
-        var fn = new Function('var __X;\n' + s.replace(/^\s*(?:const|let|var)\s+PRODUCTION_DATA\s*=/m, '__X =') + '\nif (typeof PRODUCTION_DATA!=="undefined") return PRODUCTION_DATA; return __X;');
-        var got = fn();
+        // 用独立沙箱对象求值：不把页面全局的 PRODUCTION_DATA（指向当前库）
+        // 混进来，否则内置只剩 N 条时，导入任何文件都只解析出 N 条
+        var holder = {};
+        var fn = new Function('$h', 'var PRODUCTION_DATA;\n' + s.replace(/^\s*(?:const|let|var)\s+PRODUCTION_DATA\s*=/m, 'PRODUCTION_DATA =') + '\n$h.rows = Array.isArray(PRODUCTION_DATA) ? PRODUCTION_DATA : (typeof __X!=="undefined" && Array.isArray(__X) ? __X : null);');
+        fn.call(Object.create(null), holder);
+        var got = holder.rows;
         if (Array.isArray(got)) arr = got;
       } catch (e3) { /* 忽略，走最后报错 */ }
     }
@@ -273,14 +377,18 @@ window.DataBridge = (function () {
       throw new Error('未能解析出记录数组，请确认是 data.js 或 JSON 数组格式');
     }
 
-    var rows = arr.map(normalize);
-    // 基础校验：日期/班组不能同时为空
-    var bad = 0;
-    rows = rows.filter(function (r) {
-      if (!r.日期 && !r.班组) { bad++; return false; }
-      return true;
-    });
-    return { rows: rows, skipped: bad, total: arr.length };
+    var rows = [];
+    var bad = 0, badSample = [];
+    for (var i = 0; i < arr.length; i++) {
+      var r = normalize(arr[i]);
+      // 校验放宽：日期、班组有其一即可入库（原先要求二者不能同时为空，
+      // 实际导致"只有日期没有班组"的整月数据被整批丢弃，看起来像"只能导入21条"）
+      var hasDate = r.日期 !== '' && r.日期 !== null && r.日期 !== undefined;
+      var hasTeam = r.班组 !== '' && r.班组 !== null && r.班组 !== undefined;
+      if (!hasDate && !hasTeam) { bad++; if (badSample.length < 3) badSample.push('第' + (i + 1) + '行'); continue; }
+      rows.push(r);
+    }
+    return { rows: rows, skipped: bad, badSample: badSample, total: arr.length, kept: rows.length };
   }
 
   function importText(text, mode) {
@@ -290,7 +398,7 @@ window.DataBridge = (function () {
       syncGlobal(); persist();
       return { mode: 'merge', added: m.added, updated: m.updated, skipped: res.skipped, total: _data.length };
     }
-    _data = res.rows;
+    _data = Array.isArray(res.rows) ? res.rows : [];
     syncGlobal(); persist();
     return { mode: 'replace', added: res.rows.length, updated: 0, skipped: res.skipped, total: _data.length };
   }
@@ -310,8 +418,11 @@ window.DataBridge = (function () {
     updateRecord: updateRecord,
     deleteRecord: deleteRecord,
     persist: persist,
+    storageInfo: storageInfo,
     resetToFactory: resetToFactory,
     clearAll: clearAll,
+    clearAllData: clearAll,
+    factoryCount: factoryCount,
     exportJS: exportJS,
     exportJSON: exportJSON,
     parseImport: parseImport,
