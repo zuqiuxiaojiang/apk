@@ -73,7 +73,10 @@ public class MainActivity extends AppCompatActivity {
         s.setSupportMultipleWindows(false);
 
         // JS ↔ 原生 桥：网页里用 window.NativeBridge.xxx()
-        webView.addJavascriptInterface(new NativeBridge(), "NativeBridge");
+        NativeBridge bridge = new NativeBridge();
+        webView.addJavascriptInterface(bridge, "NativeBridge");
+        // 兼容网页里 window.Android 的写法（同一实例，双名暴露）
+        webView.addJavascriptInterface(bridge, "Android");   // 兼容 window.Android 写法
 
         webView.setWebViewClient(new WebViewClient());
 
@@ -204,7 +207,8 @@ public class MainActivity extends AppCompatActivity {
             } catch (Throwable e) { Log.e(TAG, "copyText 失败", e); return false; }
         }
 
-        @JavascriptInterface
+                
+@JavascriptInterface
         public String getFactoryData() {
             try { return readUriToString(android.net.Uri.parse("file:///android_asset/data.js")); }
             catch (Throwable e) { Log.e(TAG, "getFactoryData 失败", e); return ""; }
