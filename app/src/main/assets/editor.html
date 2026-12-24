@@ -30,7 +30,7 @@
 .ed-list th { background:#f3f4f6; font-weight:600; position:sticky; top:46px; z-index:10; }
 .ed-list td.act { white-space:nowrap; }
 .ed-list tr.repair { background:#fff7ed; }
-.ed-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+.ed-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; padding:0; margin:0; }
 .ed-mini { font-size:11px; padding:3px 6px; border-radius:4px; border:1px solid #d1d5db; background:#fff; cursor:pointer; }
 .ed-mini.del { color:#ef4444; border-color:#fecaca; }
 .ed-empty { text-align:center; color:#9ca3af; padding:30px 0; font-size:14px; }
@@ -39,15 +39,20 @@
 .ed-scroll {
   overflow-x: auto; -webkit-overflow-scrolling: touch;
   border: 1px solid #e6e9ee; border-radius: 10px; background: #fff;
+  padding: 0; margin: 0; line-height: 0;   /* 去掉表头上方空白 */
 }
-.ed-list { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
+.ed-list { width: 100%; border-collapse: collapse; border-spacing: 0;
+  font-size: 13px; background: #fff; margin: 0; vertical-align: top; }
+.ed-list thead, .ed-list tbody { margin: 0; padding: 0; }
+.ed-list tr { line-height: normal; }
+.ed-scroll > .ed-list:first-child { margin-top: 0; }
 .ed-list th, .ed-list td {
   border: none; border-bottom: 1px solid #f1f3f6;
   padding: 11px 8px; text-align: center; white-space: nowrap;
 }
 .ed-list thead th {
   background: #f5f7fa; color: #6b7280; font-weight: 600; font-size: 12px;
-  position: sticky; top: 46px; z-index: 10; border-bottom: 1px solid #e6e9ee;
+  position: sticky; top: 0; z-index: 10; border-bottom: 1px solid #e6e9ee;
 }
 .ed-list tbody tr { background: #fff; transition: background .12s; }
 .ed-list tbody tr:last-child td { border-bottom: none; }
@@ -75,7 +80,7 @@
   border: 1px solid #e0e4ea; background: #fff; cursor: pointer; color: #4b5563;
 }
 .ed-mini.del { color: #ef4444; border-color: #fecaca; }
-.ed-empty { text-align: center; color: #9ca3af; padding: 30px 0; font-size: 14px; }
+.ed-empty { text-align: center; color: #9ca3af; padding: 30px 0 6px; font-size: 14px; margin: 0; }
 .ed-tip {
   font-size: 12px; line-height: 1.7; color: #9aa3b0;
   padding: 9px 11px; margin: 8px 0 10px;
@@ -98,7 +103,8 @@
   .ed-btn:active { background: #2c3034; }
   .ed-stat { background: #23262a; color: #9ca3af; }
   .ed-tip { background: #1d1f21; border-left-color: #33373b; color: #6b7280; }
-  .ed-scroll { background: #191b1c; border-color: #2b2e30; }
+  .ed-scroll { background: #191b1c; border-color: #2b2e30; padding: 0; margin: 0; }
+  .ed-list { margin: 0; }
   .ed-list { background: #191b1c; }
   .ed-list th, .ed-list td { border-bottom-color: #24272a; }
   .ed-list thead th { background: #1f2224; color: #8b929c; border-bottom-color: #2b2e30; }
@@ -159,6 +165,9 @@
       <button class="ed-btn" id="btnImport">📥 导入</button>
       <button class="ed-btn" id="btnExport">📤 导出</button>
       <button class="ed-btn ghost" id="btnReset">↺ 复位</button>
+      <span class="ed-spacer"></span>
+      
+      <div class="theme-switch" data-theme-switch="1"></div>
     </div>
   </div>
 
@@ -276,6 +285,7 @@
 <script src="config.js"></script>
 <script src="data.js"></script>
 <script src="bridge.js"></script>
+<script src="theme.js"></script>
 <script>
 /* ============================================================
  *  editor.html —— 编辑 / 导入 / 导出 交互
