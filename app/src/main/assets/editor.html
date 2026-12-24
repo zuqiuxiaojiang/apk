@@ -236,14 +236,15 @@
     <h3>导入数据</h3>
     <p class="ed-tip">
       支持 <b>data.js</b>（const PRODUCTION_DATA = [...]）、<b>JSON 数组</b>。
-      可选择「选文件」或「粘贴文本」。
+      可点「选择文件」，或<b>长按下方输入框粘贴</b>文本。<b>无条数上限</b>，条数只受本机存储空间限制（约可存数千条）；
+      超大文件建议分批导入，用「合并」模式累加。
     </p>
     <input type="file" id="fileInput" accept=".js,.json,.txt,text/javascript,application/json" class="file-hidden">
     <div style="display:flex; gap:8px; margin-bottom:8px;">
-      <button class="ed-btn primary" id="btnPickFile" style="flex:1">📎 选择文件</button>
-      <button class="ed-btn ghost" id="btnPasteMode" style="flex:1">⌨ 粘贴文本</button>
+      <button class="ed-btn primary" id="btnPickFile" style="width:100%">📎 选择文件</button>
     </div>
-    <textarea class="ed-area" id="impText" placeholder="也可在此直接粘贴 data.js 或 JSON 内容…"></textarea>
+    <textarea class="ed-area" id="impText" placeholder="在此长按 → 粘贴，即可粘贴 data.js 或 JSON 内容"></textarea>
+    <p class="ed-tip" style="margin:6px 0 8px;">💡 <b>粘贴文本：请长按上方输入框 → 粘贴</b>（复制好 data.js / JSON 内容后长按即可）</p>
     <div class="ed-radio">
       <label><input type="radio" name="impMode" value="replace" checked> 覆盖（清空后导入）</label>
       <label><input type="radio" name="impMode" value="merge"> 合并（同日期+班组更新）</label>
@@ -309,7 +310,7 @@
           '<button class="ed-mini del" data-act="del" data-i="' + i + '">删</button>' +
         '</td></tr>');
     }
-    tb.innerHTML = html.join('');
+    tb.innerHTML = html.join('');   // 一次性写入，避免逐行拼接
     var s = DB.stats();
     var t = [];
     for (var k in s.teams) if (s.teams.hasOwnProperty(k)) t.push(k + ':' + s.teams[k]);
@@ -434,16 +435,16 @@
   });
 
   $('btnClear').addEventListener('click', function () {
-    if (confirm('确认清空全部记录？此操作不可撤销（建议先导出备份）')) {
+    if (confirm('确认【彻底清空】全部记录？\n\n清空后为 0 条，不会自动恢复出厂数据。\n想回到 data.js 自带数据请用「↺ 复位」。\n\n建议先导出备份。')) {
       DB.clearAll(); render();
     }
   });
 
   $('btnReset').addEventListener('click', function () {
-    if (confirm('恢复成出厂自带的 data.js 数据？当前改动会被覆盖')) {
+    if (confirm('恢复成 data.js 自带数据（当前 ' + (window.DB && DB.getData ? DB.getData().length : 0) + ' 条将被覆盖）？\n\n将载入 ' + (window.DB && DB.factoryCount ? DB.factoryCount() : 0) + ' 条出厂记录。')) {
       var n = DB.resetToFactory();
       render();
-      alert('已恢复出厂数据，共 ' + n + ' 条');
+      alert('已恢复为 data.js 出厂数据，共 ' + n + ' 条');
     }
   });
 
@@ -496,37 +497,73 @@
   /* ---------- 导入 ---------- */
   $('btnImport').addEventListener('click', function () {
     msg($('impMsg'), '');
+    resetFileInput();
     $('impMask').style.display = 'flex';
   });
   $('btnImpCancel').addEventListener('click', function () { $('impMask').style.display = 'none'; });
   $('impMask').addEventListener('click', function (e) { if (e.target === $('impMask')) this.style.display = 'none'; });
 
-  $('btnPickFile').addEventListener('click', function () { $('fileInput').click(); });
+  var picking = false;
+  function resetFileInput(){
+    try { var fi = $('fileInput'); if (fi) fi.value = ''; } catch (e) {}
+  }
+  $('btnPickFile').addEventListener('click', function () {
+    resetFileInput();
+    picking = true;
+    try { $('fileInput').click(); } catch (e) { picking = false; }
+  });
   $('fileInput').addEventListener('change', function () {
+    if (!picking) return;          // 忽略非主动触发的回调
+    picking = false;
+    var self = this;
     var f = this.files && this.files[0];
+    resetFileInput.call(self);     // 关键：清空 value，同一个文件可重复选择
     if (!f) return;
     var rd = new FileReader();
-    rd.onload = function () { $('impText').value = String(rd.result || ''); msg($('impMsg'), '已读取 ' + f.name + '，点「确认导入」', 'info'); };
+    rd.onload = function () {
+      var txt = String(rd.result || '');
+      $('impText').value = txt;
+      msg($('impMsg'), txt.trim() ? ('已读取 ' + f.name + '，点「确认导入」') : ('文件「' + f.name + '」内容为空，请确认选对了文件'), txt.trim() ? 'info' : 'warn');
+    };
     rd.onerror = function () { msg($('impMsg'), '文件读取失败', 'err'); };
     rd.readAsText(f, 'UTF-8');
   });
-  $('btnPasteMode').addEventListener('click', function () { $('impText').focus(); });
-
+  // 长按文本框也能粘贴（系统原生粘贴，最稳）
+  (function () {
+    var ta = $('impText');
+    if (ta) {
+      ta.addEventListener('paste', function () {
+        setTimeout(function () {
+          var v = ta.value || '';
+          if (v.trim()) msg($('impMsg'), '✅ 已粘贴，约 ' + ((v.match(/\{\s*日期\s*:/g) || []).length || '?') + ' 条', 'ok');
+        }, 50);
+      });
+      ta.addEventListener('input', function () { if ((ta.value || '').trim()) ta.dataset.dirty = '1'; });
+      ta.addEventListener('focus', function () {
+        if (!(ta.value || '').trim()) msg($('impMsg'), '请长按此输入框 → 粘贴 data.js / JSON 内容', 'info');
+      });
+    }
+  })();
+  // 确认导入（v12 删粘贴按钮时误删，这里补回）
   $('btnDoImport').addEventListener('click', function () {
-    var txt = $('impText').value;
-    var mode = (document.querySelector('input[name="impMode"]:checked') || {}).value || 'replace';
-    if (!txt.trim()) { msg($('impMsg'), '请先选择文件或粘贴内容', 'err'); return; }
+    var txt = ($('impText').value || '').trim();
+    if (!txt) { msg($('impMsg'), '请先选择文件，或长按输入框粘贴内容', 'warn'); return; }
+    var mode = 'replace';
     try {
-      var r = DB.importText(txt, mode);
-      var s = '✅ 导入成功：' + (r.mode === 'merge'
-        ? ('新增 ' + r.added + ' 条，更新 ' + r.updated + ' 条')
-        : ('共 ' + r.total + ' 条'));
-      if (r.skipped) s += '（跳过 ' + r.skipped + ' 条无效）';
-      msg($('impMsg'), s, 'ok');
-      render();
-      setTimeout(function () { $('impMask').style.display = 'none'; $('impText').value = ''; }, 800);
+      var rs = document.getElementsByName('impMode');
+      for (var i = 0; i < rs.length; i++) { if (rs[i].checked) { mode = rs[i].value; break; } }
+    } catch (e) {}
+    try {
+      var r = DataBridge.importText(txt, mode);
+      var skip = (r && r.skipped) ? ('，跳过 ' + r.skipped + ' 行') : '';
+      msg($('impMsg'), '✅ 导入完成：' + (mode === 'merge' ? '合并' : '覆盖') +
+        '，新增 ' + (r ? r.added : 0) + '，更新 ' + (r ? r.updated : 0) +
+        '，当前共 ' + (r ? r.total : 0) + ' 条' + skip, 'ok');
+      $('impText').value = '';
+      if (typeof render === 'function') { try { render(); } catch (e2) {} }
+      setTimeout(function () { $('impMask').style.display = 'none'; }, 1200);
     } catch (err) {
-      msg($('impMsg'), '❌ ' + (err && err.message ? err.message : '解析失败'), 'err');
+      msg($('impMsg'), '导入失败：' + (err && err.message ? err.message : '内容格式不正确，请检查 data.js / JSON'), 'err');
     }
   });
 
