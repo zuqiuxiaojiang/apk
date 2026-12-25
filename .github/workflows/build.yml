@@ -40,15 +40,31 @@ jobs:
         timeout-minutes: 10
         run: |
           set -e
-          mkdir -p "$ANDROID_HOME/cmdline-tools"
-          curl -sSL -o /tmp/cmdtools.zip \
-            https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
-          unzip -q /tmp/cmdtools.zip -d "$ANDROID_HOME/cmdline-tools"
-          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
-            "platform-tools" "platforms;android-33" "build-tools;33.0.1"
+          SDK=${ANDROID_HOME}
+          # 优先复用 runner 自带 SDK（已含 android-34/35 与 build-tools），缺失再联网补装
+          if [ -d "$ANDROID_HOME/platforms/android-34" ]; then
+            echo "使用 runner 自带 SDK: $ANDROID_HOME"
+          elif [ -d /usr/local/lib/android/sdk/platforms/android-34 ]; then
+            ln -sfn /usr/local/lib/android/sdk "$ANDROID_HOME"
+            echo "链接 runner 自带 SDK: $ANDROID_HOME -> /usr/local/lib/android/sdk"
+          else
+            mkdir -p "$ANDROID_HOME/cmdline-tools"
+            if [ ! -f "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+              curl -sSL --retry 3 -o /tmp/cmdtools.zip \
+                https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+              unzip -q /tmp/cmdtools.zip -d "$ANDROID_HOME/cmdline-tools"
+              mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+            fi
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+              --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+              "platform-tools" "platforms;android-34" "build-tools;34.0.0" \
+              "platforms;android-33" "build-tools;33.0.1"
+          fi
+          echo "--- SDK 校验 ---"
+          ls "$SDK/platforms" "$SDK/build-tools"
+          test -d "$SDK/platforms/android-34" || { echo "::error::android-34 未安装，编译必然失败"; exit 1; }
+          echo "android-34 OK"
 
       - name: 写入 local.properties
         run: echo "sdk.dir=$ANDROID_HOME" | sed 's#/#\\/#g' > local.properties
@@ -88,13 +104,14 @@ jobs:
         timeout-minutes: 15
         run: |
           set +e
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace --offline 2>&1 | tee /tmp/d.log
-          if grep -qiE 'Could not resolve|Could not find|No cached version' /tmp/d.log; then
-            echo "::warning::离线失败，转在线编译"
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/d2.log
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/d.log
+          if grep -qiE 'Could not resolve|Could not find' /tmp/d.log; then
+            echo "::warning::首次编译有依赖解析问题，重试一次"
+            ./gradlew :app:assembleDebug --no-daemon --stacktrace --refresh-dependencies 2>&1 | tee /tmp/d2.log
           fi
           set -e
           ls -la app/build/outputs/apk/debug/ 2>/dev/null || true
+          echo "compileSdk=$(grep -m1 'compileSdk' app/build.gradle)  sdk.dir=$(cat local.properties)"
 
       - name: 准备 Release 签名
         run: |
