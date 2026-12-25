@@ -255,6 +255,10 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
+        /** 当前包名（导出路径提示用） */
+        @JavascriptInterface
+        public String getPkg() { return getPackageName(); }
+
         /** 返回当前 App 版本/环境信息（排错用） */
         @JavascriptInterface
         public String getEnv() {
