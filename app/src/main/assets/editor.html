@@ -456,7 +456,17 @@
   $('btnExpCancel').addEventListener('click', function () { $('expMask').style.display = 'none'; });
   $('expMask').addEventListener('click', function (e) { if (e.target === $('expMask')) this.style.display = 'none'; });
 
+  /* 导出：APK 内 <a download> 不触发下载，一律走原生保存+分享；网页环境才用浏览器下载 */
   function download(filename, text, mime) {
+    if (window.NativeBridge && window.NativeBridge.saveFile) {
+      try {
+        var ok = window.NativeBridge.saveFile(filename, text);
+        if (ok && window.NativeBridge.shareFile) {
+          try { window.NativeBridge.shareFile(filename, text); } catch (e0) {}
+        }
+        return ok;
+      } catch (e) { return false; }
+    }
     try {
       var blob = new Blob([text], { type: (mime || 'text/plain') + ';charset=utf-8' });
       var url = URL.createObjectURL(blob);
@@ -468,19 +478,32 @@
     } catch (e) { return false; }
   }
 
+  function exportTip(filename, ok) {
+    var native = !!(window.NativeBridge && window.NativeBridge.saveFile);
+    if (ok) {
+      return native
+        ? '✅ 已导出 ' + filename + '（' + DB.stats().total + ' 条）\n已存到：Android/data/' + (window.NativeBridge.getPkg ? window.NativeBridge.getPkg() : 'com.angelwing.report') + '/files/exports/\n同时弹出了系统分享，可直接发到微信/网盘保存。'
+        : '✅ 已导出 ' + filename + '（' + DB.stats().total + ' 条）';
+    }
+    return native ? '❌ 导出失败，请改用「📋 复制 data.js 到剪贴板」' : '❌ 导出失败（浏览器拦截了下载），请改用「📋 复制 data.js 到剪贴板」';
+  }
+
   $('btnDoExportJS').addEventListener('click', function () {
-    var txt = DB.exportJS();
-    var ok = download('data.js', txt, 'text/javascript');
-    msg($('expMsg'), ok ? '✅ 已导出 data.js（' + DB.stats().total + ' 条），可直接覆盖工程文件' : '导出失败', ok ? 'ok' : 'err');
+    var ok = false;
+    try { ok = download('data.js', DB.exportJS(), 'text/javascript'); } catch (e) { ok = false; }
+    msg($('expMsg'), exportTip('data.js', ok), ok ? 'ok' : 'err');
   });
   $('btnDoExportJSON').addEventListener('click', function () {
-    var ok = download('data.json', DB.exportJSON(), 'application/json');
-    msg($('expMsg'), ok ? '✅ 已导出 data.json' : '导出失败', ok ? 'ok' : 'err');
+    var ok = false;
+    try { ok = download('data.json', DB.exportJSON(), 'application/json'); } catch (e) { ok = false; }
+    msg($('expMsg'), exportTip('data.json', ok), ok ? 'ok' : 'err');
   });
   $('btnExpCopy').addEventListener('click', function () {
     var txt = DB.exportJS();
     var done = function (ok) { msg($('expMsg'), ok ? '✅ 已复制，可粘贴到工程 data.js' : '复制失败，请改用导出文件', ok ? 'ok' : 'err'); };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
+    if (window.NativeBridge && window.NativeBridge.copyText) {
+      try { done(window.NativeBridge.copyText(txt) !== false); } catch (e) { done(false); }
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(txt).then(function () { done(true); }, function () { fallbackCopy(txt, done); });
     } else fallbackCopy(txt, done);
   });
