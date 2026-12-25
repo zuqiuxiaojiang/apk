@@ -28,10 +28,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout 代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: 设置 JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -74,11 +74,13 @@ jobs:
           echo "cleaned"
 
       - name: 缓存 Gradle
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/transforms-3
+            ~/.gradle/caches/jars-9
+            ~/.gradle/wrapper/dists
           key: gradle-v2-${{ hashFiles('**/*.gradle*','**/gradle-wrapper.properties') }}
           restore-keys: gradle-v2-
 
@@ -123,7 +125,7 @@ jobs:
 
       - name: 上传 Debug APK（构建产物）
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: 天使之翼报表-debug
           path: artifacts/*debug*.apk
@@ -131,7 +133,7 @@ jobs:
 
       - name: 上传 Release APK（构建产物）
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: 天使之翼报表-release
           path: artifacts/*release*.apk
