@@ -221,8 +221,8 @@ function getWaterStatus(val) {
     if (val === 2) return [IC.waterOk, 0];
     return val < 2 ? [IC.waterLow, -5] : [IC.waterHigh, -10];
   }
-  if (val >= 10.5 && val <= 11.5) return [IC.waterOk, 0];
-  return val < 10.5 ? [IC.waterLow, -5] : [IC.waterHigh, -10];
+  if (val >= 10.8 && val <= 11.8) return [IC.waterOk, 0];
+  return val < 10.8 ? [IC.waterLow, -5] : [IC.waterHigh, -10];
 }
 function formatWater(m) {
   const v = cleanNumber(m);
