@@ -195,17 +195,17 @@
       </div>
     </div>
     <div class="ed-row2">
-      <div class="ed-field"><label>蒸汽消耗</label><input type="number" step="any" id="f蒸汽消耗" placeholder="如 248"></div>
-      <div class="ed-field"><label>糖浆加量</label><input type="number" step="any" id="f糖浆加量" placeholder="如 85"></div>
+      <div class="ed-field"><label>蒸汽消耗</label><input type="number" step="any" id="f蒸汽消耗" placeholder="如 250"></div>
+      <div class="ed-field"><label>糖浆加量</label><input type="number" step="any" id="f糖浆加量" placeholder="如 94"></div>
     </div>
     <div class="ed-row2">
-      <div class="ed-field"><label>水消耗</label><input type="number" step="any" id="f水消耗" placeholder="如 52.5"></div>
-      <div class="ed-field"><label>电消耗</label><input type="number" step="any" id="f电消耗" placeholder="如 8900"></div>
+      <div class="ed-field"><label>水消耗</label><input type="number" step="any" id="f水消耗" placeholder="如 44.4"></div>
+      <div class="ed-field"><label>电消耗</label><input type="number" step="any" id="f电消耗" placeholder="如 9474"></div>
     </div>
     <div class="ed-field">
-      <label>水分（0=无料样，2=合格）</label>
+      <label>水分（0=无料样；123标准2合格 / 考核标准10.8~11.8合格）</label>
       <input type="number" step="any" id="f水分" placeholder="留空=不判定">
-      <div class="hint">123标准：2合格 / &lt;2偏干 / &gt;2偏潮；0 表示无料样</div>
+      <div class="hint">判定随 config.js 的 waterStandard 切换：123标准（0自动≤5时/1强制）2合格、&lt;2偏干、&gt;2偏潮；考核标准（2）10.8~11.8合格、&lt;10.8偏干、&gt;11.8偏潮；0=无料样</div>
     </div>
     <div class="ed-msg" id="editMsg"></div>
     <div class="ed-actions">
@@ -320,12 +320,38 @@
 
   function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
   function fmt(v) { return (v === null || v === undefined || v === '') ? '-' : String(v); }
-  function waterTxt(v) {
-    if (v === null || v === undefined || v === '') return '-';
-    if (v === 0) return '🈚️0';
-    if (v === 2) return '👌2';
-    return v < 2 ? '🍂' + v : '💦' + v;
+  // 水分判定：与 index.html 的 getWaterStatus 完全保持一致（三套标准）
+  /* ===== 水分判定：与 index.html 完全同源（cleanNumber / getWaterStatus / formatWater 实现一致） ===== */
+  function cleanNumber(v) {
+    if (v === undefined || v === null) return null;
+    if (typeof v === 'number') return isNaN(v) ? null : v;
+    if (typeof v !== 'string') return null;
+    var s = v.trim().replace(/^["'‘’“”]+|["'‘’“”]+$/g, '').replace(/[,，]/g, '');
+    var m = s.match(/^-?\d+(\.\d+)?/);
+    return m ? parseFloat(m[0]) : null;
   }
+  var IC = (typeof REPORT_CONFIG !== 'undefined' && REPORT_CONFIG.icons) ? REPORT_CONFIG.icons
+         : { waterOk: '👌', waterLow: '🍂', waterHigh: '💦', waterNone: '🈚️' };
+  function getWaterStatus(val) {
+    var ws = (typeof REPORT_CONFIG !== 'undefined' && REPORT_CONFIG.waterStandard !== undefined)
+           ? REPORT_CONFIG.waterStandard : 0;
+    var use123 = ws === 1 || (ws === 0 && val <= 5);
+    if (use123) {
+      if (val === 2) return [IC.waterOk, 0];
+      return val < 2 ? [IC.waterLow, -5] : [IC.waterHigh, -10];
+    }
+    if (val >= 10.8 && val <= 11.8) return [IC.waterOk, 0];
+    return val < 10.8 ? [IC.waterLow, -5] : [IC.waterHigh, -10];
+  }
+  /* 与 index.html 的 formatWater 完全同实现：null→👌，0→🈚️，其余→状态图标（不附加数值） */
+  function formatWater(m) {
+    var v = cleanNumber(m);
+    if (v === null) return IC.waterOk;
+    if (v === 0) return IC.waterNone;
+    return getWaterStatus(v)[0];
+  }
+  /* 兼容旧调用名 */
+  function waterTxt(v) { return formatWater(v); }
 
   // 列表按钮事件委托
   $('tbody').addEventListener('click', function (e) {
