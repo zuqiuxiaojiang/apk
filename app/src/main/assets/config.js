@@ -19,7 +19,7 @@
  * ============================================================ */
 
 const REPORT_CONFIG = {
-  title: '天使之翼',
+  title: '生产消耗报表',
   headerImage: './翼.png',
 
   navLinks: [
