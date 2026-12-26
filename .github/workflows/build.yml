@@ -1,41 +1,75 @@
+# ══════════════════════════════════════════════════════════════
+#  生产消耗报表 · Android APK 自动构建流水线
+# ──────────────────────────────────────────────────────────────
+#  【只想开关发行版？只看这里，改第 1 个值就行】
+#     PUBLISH_RELEASE: 'true'   → 构建产物 + 发行版 都有
+#     PUBLISH_RELEASE: 'false'  → 只有构建产物（Artifacts），不碰发行版
+#  临时改一次：Actions 页 → Build Android APK → Run workflow → publish 下拉
+#  发行版标签：自动递增 v1 v2 v3 …（TAG_PREFIX 控制前缀）
+# ══════════════════════════════════════════════════════════════
 name: Build Android APK
 
+# ────── 什么时候触发这条流水线 ──────
 on:
-  push:
+  push:                                 # 往这些分支推代码就自动构建
     branches: [ main, master ]
-    paths-ignore: [ '**.md', 'docs/**' ]
-  workflow_dispatch:
+    paths-ignore: [ '**.md', 'docs/**' ]   # 只改文档时不构建，省构建次数
+  workflow_dispatch:                    # 允许在 Actions 页面手动点「Run workflow」
     inputs:
-      release_tag:
+      release_tag:                      # 手动触发时可填指定标签（优先于自动递增）
         description: '填了就同时发布到 Releases（如 v1.0.1）'
         required: false
         default: ''
+      publish:                          # ★ 本次构建的发行版开关（只影响这一次）
+        description: '本次是否发布到发行版 Releases'
+        required: false
+        default: ''
+        type: choice
+        options:
+          - ''          # 留空 = 用下面 env.PUBLISH_RELEASE 的默认值
+          - 'true'      # 本次要发发行版
+          - 'false'     # 本次只出构建产物，不发发行版
 
 permissions:
-  contents: write
+  contents: write      # 需要写权限，才能创建 Release、上传 APK
 
+# 同一分支连续推送时，自动取消上一次还没跑完的构建，避免排队浪费时间
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
+  # ════ ★★★ 发行版总开关：就改这一行 ★★★ ════
+  #   'true'  = 构建产物(Artifacts) + 发行版(Releases) 都要
+  #   'false' = 只有构建产物，发行版一个字都不动
+  PUBLISH_RELEASE: 'true'
+  # ── 自动递增标签的设置（一般不改）──
+  TAG_PREFIX: 'v'        # 标签前缀：v1 v2 v3 …  想换成 build- 就改这里
+  FALLBACK_TAG: 'latest' # 读不到已有版本号时的兜底标签名
+  # ── 以下是构建环境设置，别动 ──
   GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.vfs.watch=false"
-  ANDROID_HOME: ${{ github.workspace }}/android-sdk
+  ANDROID_HOME: ${{ github.workspace }}/android-sdk   # SDK 装在工作目录里
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # ── 1. 拉取仓库代码 ──
       - name: Checkout 代码
         uses: actions/checkout@v6
 
+      # ── 2. 装 JDK 17（Android 编译要求）──
       - name: 设置 JDK 17
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
+      # ── 3. 准备 Android SDK ──
+      #     优先复用编译机自带的 SDK（里面已含 android-34，不用联网下载，更快）
+      #     只有确实缺 android-34 时才联网装，装完做一次校验，缺了立刻报错退出
+      #     （以前的错误：直接联网装失败 → 拖到编译时才报 android-34 找不到）
       - name: 安装 Android SDK
         timeout-minutes: 10
         run: |
@@ -66,9 +100,11 @@ jobs:
           test -d "$SDK/platforms/android-34" || { echo "::error::android-34 未安装，编译必然失败"; exit 1; }
           echo "android-34 OK"
 
+      # ── 4. 告诉 Gradle SDK 在哪 ──
       - name: 写入 local.properties
         run: echo "sdk.dir=$ANDROID_HOME" | sed 's#/#\\/#g' > local.properties
 
+      # ── 5. 补齐 gradle.properties 里的必要开关 ──
       - name: 规范化 gradle.properties
         run: |
           touch gradle.properties
@@ -78,17 +114,20 @@ jobs:
           echo 'org.gradle.caching=true' >> gradle.properties
           cat gradle.properties
 
+      # ── 6. 给 gradlew 加可执行权限（Linux 上必须）──
       - name: 赋予 gradlew 执行权限
         run: |
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
           ./gradlew --version || true
 
+      # ── 7. 清掉可能损坏的缓存元数据，防止依赖解析抽风 ──
       - name: 清理可能损坏的 Gradle 元数据
         run: |
           rm -rf ~/.gradle/caches/*/metadata-* ~/.gradle/caches/journal-* 2>/dev/null || true
           echo "cleaned"
 
+      # ── 8. 缓存 Gradle 依赖，第二次构建明显变快 ──
       - name: 缓存 Gradle
         uses: actions/cache@v5
         with:
@@ -100,6 +139,7 @@ jobs:
           key: gradle-v2-${{ hashFiles('**/*.gradle*','**/gradle-wrapper.properties') }}
           restore-keys: gradle-v2-
 
+      # ── 9. 编译 Debug 包（调试用，日常不装这个）──
       - name: 编译 Debug APK
         timeout-minutes: 15
         run: |
@@ -113,6 +153,7 @@ jobs:
           ls -la app/build/outputs/apk/debug/ 2>/dev/null || true
           echo "compileSdk=$(grep -m1 'compileSdk' app/build.gradle)  sdk.dir=$(cat local.properties)"
 
+      # ── 10. 准备 Release 签名（没配 Secret 就出未签名包）──
       - name: 准备 Release 签名
         run: |
           if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
@@ -126,11 +167,13 @@ jobs:
             echo "SIGNING=off（未配置 Secret，将产出未签名包）"
           fi
 
+      # ── 11. 编译 Release 包（日常装这个）──
       - name: 编译 Release APK
         timeout-minutes: 15
         continue-on-error: true
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
+      # ── 12. 把两个包集中到 artifacts/ 目录 ──
       - name: 收集 APK 到产物目录
         run: |
           mkdir -p artifacts
@@ -140,11 +183,13 @@ jobs:
           fi
           ls -la artifacts/
 
+      # ── 13. 上传构建产物（Artifacts）──
+      #     这两步永远执行，不受发行版开关影响：关掉发行版也照样能下到包
       - name: 上传 Debug APK（构建产物）
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: 天使之翼报表-debug
+          name: 生产消耗报表-debug
           path: artifacts/*debug*.apk
           if-no-files-found: warn
 
@@ -152,17 +197,83 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: 天使之翼报表-release
+          name: 生产消耗报表-release
           path: artifacts/*release*.apk
           if-no-files-found: warn
 
+      # ╔══════════════════════════════════════════════════════════╗
+      # ║  ★★★ 发行版开关 + 标签递增，全在这一步里 ★★★            ║
+      # ║  它只做一件事：算出两个值 publish 和 tag，              ║
+      # ║  传给最后一步「发布 GitHub Release」使用。              ║
+      # ║  判定顺序（从上到下，命中就停）：                       ║
+      # ║   ① 手动填了 release_tag        → 用你填的标签         ║
+      # ║   ② push 的是标签(v13)          → 用标签名             ║
+      # ║   ③ 开关开                       → 自动递增 v1 v2 v3…  ║
+      # ║   ④ 开关关                       → tag 留空 = 不发布   ║
+      # ╚════════════════════════════════════════════════════════╝
+      - name: 计算发布标签
+        id: tag                 # id=tag，后面用 steps.tag.outputs.xxx 取结果
+        if: always()            # 前面编译失败也执行，便于排查
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN != '' && secrets.RELEASE_TOKEN || github.token }}
+        run: |
+          # ── 第 1 步：读开关 ──
+          # 手动触发时选了 publish 下拉 → 以它为准（本次有效）
+          # 没手动触发                  → 用 env.PUBLISH_RELEASE（文件顶部那个）
+          MANUAL='${{ inputs.publish }}'
+          if [ -n "$MANUAL" ]; then SWITCH="$MANUAL"; else SWITCH='${{ env.PUBLISH_RELEASE }}'; fi
+          case "$(printf '%s' "$SWITCH" | tr '[:upper:]' '[:lower:]')" in
+            true|1|yes|on) PUBLISH=true ;;   # 这些写法都算“开”
+            *) PUBLISH=false ;;              # 其余（含 false、空）都算“关”
+          esac
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"   # 输出给最后一步判断
+
+          # ── 第 2 步：定标签名 ──
+          if [ -n '${{ inputs.release_tag }}' ]; then
+            # 情况①：手动填了标签，如 v1.0.1 → 完全听你的
+            TAG='${{ inputs.release_tag }}'; KIND=manual
+          elif [[ '${{ github.ref }}' == refs/tags/* ]]; then
+            # 情况②：你 git push 了一个标签（如 v13）→ 直接用标签名
+            TAG='${{ github.ref_name }}'; KIND=tag
+          elif [ "$PUBLISH" = true ]; then
+            # 情况③：开关开 → 自动递增
+            # 取所有 Release 标签里的最大数字 +1
+            #   ltrimstr 去掉前缀 v → 只留数字 → tonumber → max → +1
+            # 一个 Release 都没有时 max 为 0，结果就是 v1
+            N=$(gh api "repos/${{ github.repository }}/releases?per_page=100" \
+                --jq '[.[].tag_name | select(. != null) | ltrimstr("${{ env.TAG_PREFIX }}") | select(test("^[0-9]+$")) | tonumber] | (max // 0) + 1' 2>/dev/null || echo '')
+            case "$N" in
+              ''|*[!0-9]*) TAG='${{ env.FALLBACK_TAG }}' ;;   # 读失败 → 用兜底名
+              *) TAG='${{ env.TAG_PREFIX }}'$N ;;            # 正常 → v + 数字
+            esac
+            KIND=auto
+          else
+            # 情况④：开关关 → tag 留空，最后一步因此被跳过
+            TAG=''; KIND=off
+          fi
+          # 三个输出：tag=标签名  kind=标签来源(manual/tag/auto/off)
+          echo "tag=$TAG kind=$KIND"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "kind=$KIND" >> "$GITHUB_OUTPUT"
+
+      # ╔══════════════════════════════════════════════════════════╗
+      # ║  ★ 最后一步：发到 GitHub Releases（下载比 Artifacts 稳）║
+      # ║  发布条件：开关为开 且 标签名不为空                     ║
+      # ║  开关一关，这步自动跳过 —— 这就是那个“开关”的原理      ║
+      # ╚══════════════════════════════════════════════════════════╝
       - name: 发布 GitHub Release
-        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && (inputs.release_tag != '' || startsWith(github.ref, 'refs/tags/'))
+        # ← 这行 if 就是开关的落地点：publish=false 或 tag 为空 → 整步跳过
+        if: steps.tag.outputs.publish == 'true' && steps.tag.outputs.tag != ''
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag != '' && inputs.release_tag || github.ref_name }}
+          tag_name: ${{ steps.tag.outputs.tag }}   # 标签名：手动填的 / v1 v2 v3…
+          name: ${{ steps.tag.outputs.kind == 'auto' && format('自动构建 {0}', steps.tag.outputs.tag) || steps.tag.outputs.tag }}
+          body: ${{ format('构建号 {0}｜提交 {1}｜标签来源 {2}', github.run_number, github.sha, steps.tag.outputs.kind) }}
+          # 自动递增发出的标为「预发布」，不会把手动发的正式版挤下去
+          prerelease: ${{ steps.tag.outputs.kind == 'auto' }}
+          make_latest: ${{ steps.tag.outputs.kind != 'auto' }}   # 只有手动/打标签才算 Latest
           files: artifacts/*.apk
-          generate_release_notes: true
+          fail_on_unmatched_files: false
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN != '' && secrets.RELEASE_TOKEN || github.token }}
