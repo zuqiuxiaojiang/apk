@@ -8,7 +8,7 @@ pluginManagement {
     }
 }
 
-rootProject.name = "天使之翼报表"
+rootProject.name = "生产消耗报表"
 include ':app'
 
 dependencyResolutionManagement {
