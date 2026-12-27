@@ -2,156 +2,201 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#1677ff">
-<title>生产消耗报表</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NOTE</title>
+
+<!-- 禁止浏览器缓存，改了 data.js 刷新立即生效 -->
+<meta http-equiv="cache-control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="pragma" content="no-cache">
+<meta http-equiv="expires" content="0">
+
+<!-- 顺序不能变：先 CSS，再 config，再 data -->
 <link rel="stylesheet" href="styles.css">
-</head>
-<body>
-
-<!-- ================= 顶栏（Pro 风格） ================= -->
-<header>
-  <div class="t1"><img class="inline-image" id="hdrImg" alt="" style="display:none"><span id="hdrTitle">生产消耗报表</span></div>
-  <div class="t2" id="hdrSub">蒸汽 · 糖浆 · 水 · 电 消耗统计与排名</div>
-  <span class="cur" id="curName">全部班组</span>
-</header>
-
-<!-- ================= Tab 导航 ================= -->
-<nav id="nav">
-  <button class="tab on" data-page="entry">📊 汇总</button>
-  <button class="tab" data-page="rank">🏆 消耗排名</button>
-  <button class="tab" data-page="std">📖 标准·明细</button>
-</nav>
-
-<!-- ================= 页面容器 ================= -->
-<main>
-  <!-- ① 汇总页：统计汇总 + 平均分 -->
-  <section class="page on" id="page-entry">
-    <div class="toolbar">
-      <button class="btn primary" id="btnManage">✏️ 数据管理（编辑 / 导入 / 导出）</button>
-    </div>
-    <div class="hint" id="dataTip">数据在 data.js</div>
-    <div id="sumCards"></div>
-    <div class="sec-title">📊 消耗统计汇总</div>
-    <div class="table-wrap"><table class="grid" id="tbSummary"></table></div>
-    <div class="sec-title">📈 平均分</div>
-    <div class="table-wrap"><table class="grid" id="tbAvg"></table></div>
-  </section>
-
-  <!-- ② 排名页：排名卡 + 积分排名表 -->
-  <section class="page" id="page-rank">
-    <div class="sec-title" style="margin-top:10px">🏆 总排名</div>
-    <div id="rankCards"></div>
-    <div class="sec-title">📋 积分明细</div>
-    <div class="table-wrap"><table class="grid ranks" id="tbRank"></table></div>
-  </section>
-
-  <!-- ③ 明细·标准页：各班明细 + 检维修 + 图例 + 标准 -->
-  <section class="page" id="page-std">
-    <div class="sec-title" style="margin-top:10px">🔧 检维修记录</div>
-    <div class="table-wrap"><table class="grid" id="tbRepair"></table></div>
-    <div class="sec-title">📖 图例说明</div>
-    <div class="table-wrap"><table class="grid legend" id="tbLegend"></table></div>
-    <div class="sec-title">⚙️ 考核与标准</div>
-    <div id="stdBox"></div>
-    <div class="sec-title">📋 各班明细</div>
-    <div id="detailBox"></div>
-  </section>
-</main>
-
 <script src="config.js"></script>
 <script src="data.js"></script>
+<!-- 桥接层：可编辑数据源 + 导入导出（可选，缺失时自动回落到 data.js） -->
 <script src="bridge.js"></script>
+</head>
+<body>
+<div id="app"></div>
+
 <script>
 /* ============================================================
- *  生产消耗报表 · Pro 界面版
- *  界面：Pro 三Tab（汇总 / 排名 / 明细·标准）
- *  算法：完整保留原版（水分判定 / 统计 / 排名积分）
+ *  index.html —— 业务逻辑（密码 / 统计 / 排名 / 渲染）
+ * ============================================================
+ *
+ *  【一般不用改这个文件】
+ *  数据在 data.js，外观在 styles.css，名单/标准/密码在 config.js。
+ *
+ *  七部分：
+ *    1. 密码验证（异步模态框，带"显示/隐藏"眼睛按钮）
+ *    2. 工具函数
+ *    3. 水分判定
+ *    4. 排名算法
+ *    5. 班组统计
+ *    6. 渲染
+ *    7. 启动
  * ============================================================ */
 
 /* ============================================================
- *  第一部分：密码门（原样保留）
+ *  第一部分：密码验证
  * ============================================================ */
 function showPasswordGate() {
   return new Promise((resolve) => {
-    const cfg = (typeof REPORT_CONFIG !== 'undefined' && REPORT_CONFIG.password) ? REPORT_CONFIG.password : null;
-    if (!cfg || !cfg.enabled) { resolve(); return; }
-    const ui = cfg.ui || {};
-    let remain = cfg.maxAttempts || 3;
-    let done = false;
-    const ov = document.createElement('div');
-    ov.className = 'pw-overlay';
-    ov.innerHTML =
-      '<div class="pw-card" role="dialog" aria-modal="true">' +
-        '<div class="pw-icon">🔒</div>' +
-        '<h2 class="pw-title">' + (ui.title || '访问验证') + '</h2>' +
-        '<p class="pw-hint">' + (ui.hint || '') + '</p>' +
-        '<div class="pw-input-wrap">' +
-          '<input type="password" class="pw-input" autocomplete="off" spellcheck="false" placeholder="' + (ui.placeholder || '') + '">' +
-          '<button type="button" class="pw-eye" title="' + (ui.showPassword || '显示密码') + '">👁</button>' +
-        '</div>' +
-        '<div class="pw-message info">' + (ui.attemptsText || '').replace('{remain}', remain) + '</div>' +
-        '<div class="pw-actions">' +
-          '<button type="button" class="pw-btn pw-btn-ghost">' + (ui.cancel || '取消') + '</button>' +
-          '<button type="button" class="pw-btn pw-btn-primary">' + (ui.submit || '进入') + '</button>' +
-        '</div>' +
-      '</div>';
-    document.body.appendChild(ov);
-    const input = ov.querySelector('.pw-input');
-    const eye = ov.querySelector('.pw-eye');
-    const msg = ov.querySelector('.pw-message');
-    const btnOk = ov.querySelector('.pw-btn-primary');
-    const btnCancel = ov.querySelector('.pw-btn-ghost');
-    const accept = cfg.accept || [];
-    const close = (ok) => { if (done) return; done = true; ov.remove(); if (ok) resolve(); };
-    const setMsg = (t, c) => { msg.textContent = t || ''; msg.className = 'pw-message' + (c ? ' ' + c : ''); };
-    const toggleEye = () => {
-      const show = input.type === 'password';
-      input.type = show ? 'text' : 'password';
-      eye.textContent = show ? '🙈' : '👁';
-      eye.title = show ? (ui.hidePassword || '隐藏密码') : (ui.showPassword || '显示密码');
+    const pw = REPORT_CONFIG.password;
+    if (!pw || !pw.enabled) { resolve(); return; }
+
+    const ui = pw.ui;
+    const max = pw.maxAttempts || 3;
+    let attempts = 0;
+
+    // 是否显示眼睛按钮（showToggle 默认 true）
+    const showToggle = pw.showToggle !== false;
+
+    // ── 构建 DOM ──
+    const overlay = document.createElement('div');
+    overlay.className = 'pw-overlay';
+    overlay.innerHTML = `
+      <div class="pw-card" role="dialog" aria-modal="true" aria-labelledby="pw-title">
+        <div class="pw-icon">🔒</div>
+        <h2 class="pw-title" id="pw-title">${ui.title}</h2>
+        <p class="pw-hint">${ui.hint}</p>
+        <div class="pw-input-wrap">
+          <input class="pw-input" type="password" placeholder="${ui.placeholder}"
+                 autocomplete="off" spellcheck="false">
+          ${showToggle ? `<button class="pw-eye" type="button"
+                 title="${ui.showPassword}" aria-label="${ui.showPassword}">👁</button>` : ''}
+        </div>
+        <div class="pw-message info">${ui.attemptsText.replace('{remain}', max)}</div>
+        <div class="pw-actions">
+          <button class="pw-btn pw-btn-ghost" type="button">${ui.cancel}</button>
+          <button class="pw-btn pw-btn-primary" type="button">${ui.submit}</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    const input   = overlay.querySelector('.pw-input');
+    const message = overlay.querySelector('.pw-message');
+    const btnOk   = overlay.querySelector('.pw-btn-primary');
+    const btnBack = overlay.querySelector('.pw-btn-ghost');
+    const eyeBtn  = overlay.querySelector('.pw-eye');   // 可能为 null
+
+    // 预填（后门关键）
+    if (pw.prefill) input.value = pw.prefill;
+
+    // 自动聚焦
+    setTimeout(() => {
       input.focus();
-    };
-    const trySubmit = () => {
-      const v = input.value;
-      if (!v) { setMsg(ui.errorEmpty || '请输入密码', 'error'); shake(); return; }
-      if (accept.indexOf(v) >= 0) {
-        setMsg('✓', 'info');
-        setTimeout(() => close(true), 120);
-      } else {
-        remain--;
-        input.value = '';
-        if (remain > 0) {
-          setMsg((ui.errorWrong || '密码错误') + '　' + (ui.attemptsText || '').replace('{remain}', remain), 'error');
-          shake();
-        } else { setMsg(ui.errorExhausted || '尝试次数已用完', 'error'); setTimeout(() => leave(), 1200); }
+      if (pw.prefill) input.select();
+    }, 50);
+
+    // ── 眼睛按钮：点击切换 password / text ──
+    if (eyeBtn) {
+      // mousedown 时 preventDefault，避免输入框失焦（移动端软键盘不会收起）
+      eyeBtn.addEventListener('mousedown', (e) => e.preventDefault());
+      eyeBtn.addEventListener('click', () => {
+        const isHidden = input.type === 'password';
+        input.type = isHidden ? 'text' : 'password';
+        eyeBtn.textContent = isHidden ? '🙈' : '👁';
+        const label = isHidden ? ui.hidePassword : ui.showPassword;
+        eyeBtn.title = label;
+        eyeBtn.setAttribute('aria-label', label);
+        input.focus();
+        // 光标移到末尾
+        try {
+          const len = input.value.length;
+          input.setSelectionRange(len, len);
+        } catch (e) {}
+      });
+    }
+
+    // ── 工具函数 ──
+    function setMessage(text, type = 'info') {
+      message.textContent = text;
+      message.className = 'pw-message ' + type;
+    }
+    function shake() {
+      input.classList.remove('error');
+      void input.offsetWidth;
+      input.classList.add('error');
+      setTimeout(() => input.classList.remove('error'), 500);
+    }
+    function fadeOutAndRedirect() {
+      overlay.style.transition = 'opacity 0.2s';
+      overlay.style.opacity = '0';
+      setTimeout(() => { window.location.replace(pw.failRedirect); }, 200);
+    }
+
+    // ── 提交 ──
+    function submit() {
+      const val = input.value;
+      const allowEmpty = pw.accept.includes('');
+
+      if (!val && !allowEmpty) {
+        setMessage(ui.errorEmpty, 'error');
+        shake();
+        return;
       }
-    };
-    const shake = () => { input.classList.remove('error'); void input.offsetWidth; input.classList.add('error'); };
-    const leave = () => {
-      if (done) return;
-      setMsg(ui.cancelled || '已取消', 'info');
-      const url = cfg.failRedirect;
-      setTimeout(() => { if (url && url !== 'null') window.location.href = url; else close(false); }, 800);
-    };
-    btnOk.addEventListener('click', trySubmit);
-    btnCancel.addEventListener('click', leave);
-    eye.addEventListener('click', toggleEye);
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') trySubmit(); });
-    if (cfg.prefill) input.value = cfg.prefill;
-    setTimeout(() => input.focus(), 100);
+
+      if (pw.accept.includes(val)) {
+        overlay.style.transition = 'opacity 0.2s';
+        overlay.style.opacity = '0';
+        setTimeout(() => {
+          overlay.remove();
+          resolve();
+        }, 200);
+        return;
+      }
+
+      // 错误
+      attempts++;
+      const remain = max - attempts;
+      input.value = '';
+      input.focus();
+
+      if (remain <= 0) {
+        setMessage(ui.errorExhausted, 'error');
+        shake();
+        input.disabled = true;
+        btnOk.disabled = true;
+        if (eyeBtn) eyeBtn.disabled = true;
+        setTimeout(fadeOutAndRedirect, 1200);
+        return;
+      }
+
+      setMessage(`${ui.errorWrong} · ${ui.attemptsText.replace('{remain}', remain)}`, 'error');
+      shake();
+    }
+
+    // ── 事件绑定 ──
+    btnOk.addEventListener('click', submit);
+
+    btnBack.addEventListener('click', () => {
+      setMessage(ui.cancelled, 'error');
+      setTimeout(fadeOutAndRedirect, 400);
+    });
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); submit(); }
+      else if (e.key === 'Escape') { e.preventDefault(); btnBack.click(); }
+    });
+
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) btnBack.click();
+    });
   });
 }
 
 /* ============================================================
- *  第二部分：工具函数（原样保留）
+ *  第二部分：工具函数
  * ============================================================ */
 function cleanNumber(v) {
-  if (v === undefined || v === null || v === '') return null;
+  if (v === undefined || v === null) return null;
   if (typeof v === 'number') return isNaN(v) ? null : v;
-  const s = String(v).trim();
-  if (s === '' || s === '-') return null;
-  const m = s.match(/-?\d+(\.\d+)?/);
+  if (typeof v !== 'string') return null;
+  const s = v.trim().replace(/^["'‘’"“”]+|["'‘’"“”]+$/g, '').replace(/[,，]/g, '');
+  const m = s.match(/^-?\d+(\.\d+)?/);
   return m ? parseFloat(m[0]) : null;
 }
 function safeNum(p, k) { const v = cleanNumber(p[k]); return v !== null ? v : 0; }
@@ -166,9 +211,9 @@ function formatNum(v) {
 }
 
 /* ============================================================
- *  第三部分：水分判定（原样保留）
+ *  第三部分：水分判定
  * ============================================================ */
-const IC = (typeof REPORT_CONFIG !== 'undefined') ? REPORT_CONFIG.icons : {};
+const IC = REPORT_CONFIG.icons;
 function getWaterStatus(val) {
   const use123 = REPORT_CONFIG.waterStandard === 1
               || (REPORT_CONFIG.waterStandard === 0 && val <= 5);
@@ -192,7 +237,7 @@ function calcWaterScore(m) {
 }
 
 /* ============================================================
- *  第四部分：排名算法（原样保留）
+ *  第四部分：排名算法
  * ============================================================ */
 function rank(list, key, asc = true) {
   const nums = list.filter(x => typeof x[1][key] === 'number').map(x => x[1][key]);
@@ -203,7 +248,7 @@ function rank(list, key, asc = true) {
 }
 
 /* ============================================================
- *  第五部分：班组统计（原样保留）
+ *  第五部分：班组统计
  * ============================================================ */
 function calcTeamStats(data) {
   const stats = {}, repairs = [];
@@ -273,118 +318,39 @@ function calcRankings(stats) {
 }
 
 /* ============================================================
- *  第六部分：渲染（Pro 界面）
+ *  第六部分：渲染
  * ============================================================ */
 const h = (tag, attrs = {}, children = []) => {
   const el = document.createElement(tag);
-  let rawHtml = false;
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v === null || v === undefined || v === false) continue;
-    if (k === 'html') { rawHtml = true; el.innerHTML = String(v); continue; }
-    el.setAttribute(k, v === true ? '' : String(v));
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  for (const c of [].concat(children)) {
+    el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
   }
-  if (rawHtml) return el;
-  // 深度优先摊平：支持任意层嵌套数组，过滤 null/undefined，原始值转文本节点
-  const walk = (c) => {
-    if (c === null || c === undefined || c === false || c === '') return;
-    if (Array.isArray(c)) { c.forEach(walk); return; }
-    if (c instanceof Node) { el.appendChild(c); return; }
-    el.appendChild(document.createTextNode(String(c)));
-  };
-  walk(children);
   return el;
 };
-const MEDALS = ['🥇', '🥈', '🥉'];
-const medal = n => (n >= 1 && n <= 3) ? MEDALS[n - 1] : '4️⃣';
-
-function makeTable(headRow, rows, cls) {
-  const t = h('table', { class: 'grid' + (cls ? ' ' + cls : '') });
+function makeTable(headRow, rows) {
+  const t = h('table');
   t.appendChild(h('thead', {}, h('tr', {}, headRow.map(x => h('th', {}, x)))));
   t.appendChild(h('tbody', {}, rows.map(r => h('tr', {}, r.map(c => h('td', {}, c))))));
   return t;
 }
-function fillTable(id, head, rows, cls) {
-  const box = document.getElementById(id);
-  box.innerHTML = '';
-  if (!rows.length) { box.appendChild(h('div', { class: 'empty' }, '暂无数据')); return; }
-  box.appendChild(makeTable(head, rows, cls));
-}
 
-/* 顶栏 + 数据管理入口 */
 function renderHeader() {
-  const cfg = (typeof REPORT_CONFIG !== 'undefined') ? REPORT_CONFIG : {};
-  document.getElementById('hdrTitle').textContent = cfg.title || '生产消耗报表';
-  const img = document.getElementById('hdrImg');
-  if (cfg.headerImage) { img.src = cfg.headerImage; img.style.display = 'inline-block'; }
-  const cur = (window.DataBridge && DataBridge.stats) ? DataBridge.stats() : null;
-  document.getElementById('dataTip').textContent = cur ? `当前 ${cur.total} 条记录　·　数据在 data.js，可用"数据管理"编辑` : '数据在 data.js';
-  const teams = (cfg.teams || []).join(' / ');
-  document.getElementById('curName').textContent = teams || '全部班组';
-  document.getElementById('btnManage').addEventListener('click', () => { window.location.href = 'editor.html'; });
+  const app = document.getElementById('app');
+  const h1 = h('h1');
+  h1.appendChild(h('img', { src: REPORT_CONFIG.headerImage, alt: '', class: 'inline-image' }));
+  h1.appendChild(h('span', { class: 'inline-title' }, REPORT_CONFIG.title));
+  app.appendChild(h1);
+
+  const nav = h('h3');
+  REPORT_CONFIG.navLinks.forEach(l => nav.appendChild(h('a', { href: l.url }, l.text)));
+  app.appendChild(nav);
 }
 
-/* 汇总页：班组卡片 + 两张表 */
-function renderSummary(list) {
-  const box = document.getElementById('sumCards');
-  box.innerHTML = '';
-  list.forEach(([t, s]) => {
-    const card = h('div', { class: 'card' });
-    card.appendChild(h('div', { class: 'card-h' },
-      [h('span', { class: 'team-name' }, t),
-       h('span', { class: 'badge' + (s.扣分 === 0 ? ' good' : '') }, s.扣分 === 0 ? '水分无扣分' : `水分扣${s.扣分}分`)]));
-    const kv = h('div', { class: 'kv' }, [
-      [['蒸汽', formatNum(s.蒸汽)], ['糖浆', formatNum(s.糖浆)], ['水', formatNum(s.水)],
-       ['电', formatNum(s.电)], ['正常班', s.班数], ['检维修', s.检维修数]]
-      .flatMap(([k, v]) => [h('div', { class: 'kv-i' }, [h('span', {}, k), h('b', {}, String(v))])])
-    ]);
-    card.appendChild(kv);
-    card.appendChild(h('div', { class: 'std-item', html:
-      `蒸汽÷糖浆 <b>${formatNum(s.比)}</b>　水均 <b>${formatNum(s.水均)}</b>　电均 <b>${formatNum(s.电均)}</b>　工艺分 <b>${formatNum(s.工艺分)}</b>` }));
-    box.appendChild(card);
-  });
-
-  fillTable('tbSummary',
-    ['班组', '蒸汽用量', '糖浆加量', '水量', '电量', '水分扣分'],
-    list.map(([t, s]) => [t, formatNum(s.蒸汽), formatNum(s.糖浆), formatNum(s.水), formatNum(s.电), String(s.扣分)]));
-
-  fillTable('tbAvg',
-    ['班组', '蒸汽÷糖浆', '水÷正常班', '电÷正常班', '工艺分'],
-    list.map(([t, s]) => [t, formatNum(s.比), formatNum(s.水均), formatNum(s.电均), formatNum(s.工艺分)]));
-}
-
-/* 排名页：排名卡 + 积分表 */
-function renderRank(list) {
-  const box = document.getElementById('rankCards');
-  box.innerHTML = '';
-  const sorted = list.filter(([, s]) => s.总排名 !== '-' && s.总排名 !== undefined)
-                     .sort((a, b) => a[1].总排名 - b[1].总排名);
-  sorted.forEach(([t, s]) => {
-    const r = s.总排名;
-    const card = h('div', { class: 'rank-card r' + (r <= 4 ? r : 4) });
-    card.appendChild(h('div', { class: 'rank-top' }, [
-      h('span', { class: 'medal' }, medal(r)),
-      h('span', { class: 'rn' }, t),
-      h('span', { class: 'score' }, `第${r}名 · ${s.积分}分`),
-    ]));
-    card.appendChild(h('div', { class: 'rank-grid' }, [
-      [['汽糖比', s.排名比], ['水均', s.排名水], ['电均', s.排名电]]
-      .flatMap(([k, v]) => [h('div', { class: 'rk-i' }, [h('span', {}, k), h('b', {}, String(v)), h('em', {}, '第' + v + '名')])])
-    ]));
-    box.appendChild(card);
-  });
-  if (!sorted.length) box.appendChild(h('div', { class: 'empty' }, '暂无排名数据'));
-
-  fillTable('tbRank',
-    ['班组', '蒸汽÷糖浆排名', '水消耗排名', '电消耗排名', '各班积分', '总排名'],
-    list.map(([t, s]) => [t, String(s.排名比), String(s.排名水), String(s.排名电), String(s.积分), String(s.总排名)]),
-    'ranks');
-}
-
-/* 明细·标准页 */
-function renderStd(stats, repairs, list) {
-  fillTable('tbRepair', ['班组', '日期'], repairs.map(r => [r.班组, r.日期]));
-
-  fillTable('tbLegend', ['符号', '含义'], [
+function renderLegend() {
+  const app = document.getElementById('app');
+  app.appendChild(h('h2', {}, '📖 图例说明'));
+  const t = makeTable(['符号', '含义'], [
     [IC.normal,    '正常班'],
     [IC.repair,    '检维修'],
     [IC.waterOk,   '水分合格'],
@@ -392,92 +358,73 @@ function renderStd(stats, repairs, list) {
     [IC.waterHigh, '水分偏潮（扣10分）'],
     [IC.waterNone, '无料样（不参与水分计算）'],
   ]);
-
-  const stdBox = document.getElementById('stdBox');
-  stdBox.innerHTML = '';
-  const wMode = REPORT_CONFIG.waterStandard === 1 ? '123 标准（=2 合格）'
-              : REPORT_CONFIG.waterStandard === 0 ? '自动（≤5 按 123 标准，否则 10.8–11.8 合格）'
-              : '考核标准（10.8–11.8 合格）';
-  const items = [
-    ['班组名单', (REPORT_CONFIG.teams || []).join('、')],
-    ['工艺分基数', String(REPORT_CONFIG.processBaseScore ?? '-')],
-    ['水分判定口径', wMode],
-    ['排名积分规则', '汽糖比 / 水均 / 电均 三项各按名次计分（第1名1分…），积分越小越靠前；总排名按积分升序'],
-    ['密码访问', (REPORT_CONFIG.password && REPORT_CONFIG.password.enabled) ? '已启用' : '未启用'],
-  ];
-  items.forEach(([k, v]) => {
-    stdBox.appendChild(h('div', { class: 'std-item' }, [h('b', {}, k), h('span', {}, '：' + v)]));
-  });
-
-  const box = document.getElementById('detailBox');
-  box.innerHTML = '';
-  for (const team of REPORT_CONFIG.teams) {
-    const s = stats[team]; if (!s) continue;
-    box.appendChild(h('div', { class: 'sec-title' }, `${team}（${s.班数 + s.检维修数}）`));
-    const rows = s.明细.map(d => [d.日期, d.类型, d.蒸汽, d.糖浆, d.水, d.电, d.水分]);
-    rows.push(['小计', `${IC.normal}:${s.班数} | ${IC.repair}:${s.检维修数}`,
-      formatNum(s.蒸汽), formatNum(s.糖浆), formatNum(s.水), formatNum(s.电), String(s.扣分)]);
-    const wrap = h('div', { class: 'table-wrap' });
-    wrap.appendChild(makeTable(['日期', '类型', '蒸汽', '糖浆', '水', '电', '水分'], rows));
-    box.appendChild(wrap);
-  }
+  t.className = 'legend';
+  app.appendChild(t);
 }
 
 function renderAll(data) {
+  const app = document.getElementById('app');
+  app.innerHTML = '';
   renderHeader();
-  let stats = {}, repairs = [];
-  try {
-    const r = calcTeamStats(data);
-    stats = r.stats; repairs = r.repairs;
-  } catch (e) {
-    const b = document.getElementById('sumCards');
-    if (b) b.innerHTML = '<div class="empty">统计计算异常：' + String(e && e.message || e) + '</div>';
-    return;
+
+  // ── 数据管理入口（编辑 / 导入 / 导出）：置于图例上方 ──
+  const bar = h('div', { class: 'data-toolbar' });
+  const btn = h('button', { class: 'data-edit-btn', type: 'button' }, '✏️ 数据管理（编辑 / 导入 / 导出）');
+  btn.addEventListener('click', () => { window.location.href = 'editor.html'; });
+  bar.appendChild(btn);
+  const cur = (window.DataBridge && DataBridge.stats) ? DataBridge.stats() : null;
+  bar.appendChild(h('span', { class: 'data-tip' },
+    cur ? `当前 ${cur.total} 条记录` : '数据在 data.js'));
+  app.appendChild(bar);
+
+  renderLegend();
+
+  const { stats, repairs } = calcTeamStats(data);
+  const list = calcRankings(stats);
+
+  app.appendChild(h('h2', {}, '📊 消耗统计汇总'));
+  app.appendChild(makeTable(
+    ['班组', '蒸汽用量', '糖浆加量', '水量', '电量', '水分扣分'],
+    list.map(([t, s]) => [t, formatNum(s.蒸汽), formatNum(s.糖浆), formatNum(s.水), formatNum(s.电), String(s.扣分)])
+  ));
+
+  app.appendChild(h('h2', {}, '📈 平均分'));
+  app.appendChild(makeTable(
+    ['班组', '蒸汽÷糖浆', '水量÷正常班', '电量÷正常班', '工艺分'],
+    list.map(([t, s]) => [t, formatNum(s.比), formatNum(s.水均), formatNum(s.电均), formatNum(s.工艺分)])
+  ));
+
+  app.appendChild(h('h2', {}, '🏆 积分排名'));
+  app.appendChild(makeTable(
+    ['班组', '蒸汽÷糖浆排名', '水消耗排名', '电消耗排名', '各班积分', '最低消耗排名'],
+    list.map(([t, s]) => [t, String(s.排名比), String(s.排名水), String(s.排名电), String(s.积分), String(s.总排名)])
+  ));
+
+  if (repairs.length) {
+    app.appendChild(h('h2', {}, '🔧 检维修记录'));
+    app.appendChild(makeTable(['班组', '日期'], repairs.map(r => [r.班组, r.日期])));
   }
-  let list = Object.keys(stats).map(t => [t, stats[t]]);
-  try { list = calcRankings(stats); } catch (e) { /* 排名失败不阻断其余页 */ }
-  const guard = (fn, name) => { try { fn(); } catch (e) {
-    const msg = '<div class="empty">' + name + '渲染异常：' + String(e && e.message || e) + '</div>';
-    ['sumCards','tbRank','tbRepair','tbLegend','stdBox','detailBox'].forEach(id => {
-      const el = document.getElementById(id); if (el && !el.innerHTML.trim()) el.innerHTML = msg;
-    });
-  } };
-  guard(() => renderSummary(list), '汇总');
-  guard(() => renderRank(list), '排名');
-  guard(() => renderStd(stats, repairs, list), '明细');
+
+  app.appendChild(h('h2', {}, '📋 各班明细'));
+  for (const team of REPORT_CONFIG.teams) {
+    const s = stats[team]; if (!s) continue;
+    app.appendChild(h('h3', {}, `${team}（${s.班数 + s.检维修数}）`));
+    const rows = s.明细.map(d => [d.日期, d.类型, d.蒸汽, d.糖浆, d.水, d.电, d.水分]);
+    rows.push(['小计', `${IC.normal}:${s.班数} | ${IC.repair}:${s.检维修数}`,
+      formatNum(s.蒸汽), formatNum(s.糖浆), formatNum(s.水), formatNum(s.电), String(s.扣分)]);
+    app.appendChild(makeTable(['日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分'], rows));
+  }
 }
 
 /* ============================================================
- *  第七部分：Tab 切换
+ *  第七部分：启动
  * ============================================================ */
-document.getElementById('nav').addEventListener('click', (e) => {
-  const btn = e.target.closest('.tab');
-  if (!btn) return;
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t === btn));
-  const page = btn.getAttribute('data-page');
-  document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === 'page-' + page));
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-});
-
-/* ============================================================
- *  第八部分：启动（原样保留）
- * ============================================================ */
-/* 数据变化后自动刷新：editor.html 导入/保存会写 localStorage 并广播 storage 事件 */
-function reloadAndRender() {
-  try {
-    const src = (window.DataBridge && DataBridge.getData) ? DataBridge.getData() : PRODUCTION_DATA;
-    renderAll(src);
-  } catch (e) {}
-}
-window.addEventListener('storage', reloadAndRender);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) reloadAndRender(); });
-window.addEventListener('pageshow', reloadAndRender);
-
 showPasswordGate().then(() => {
   if (typeof PRODUCTION_DATA === 'undefined') {
-    document.getElementById('sumCards').textContent =
+    document.getElementById('app').textContent =
       '❌ data.js 未加载或格式错误，请打开 F12 控制台查看报错。';
   } else {
+    // 若存在桥接层（bridge.js），优先用其可持久化数据；否则用 data.js 原值
     const src = (window.DataBridge && DataBridge.getData)
       ? DataBridge.getData()
       : PRODUCTION_DATA;
