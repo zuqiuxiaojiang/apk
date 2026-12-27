@@ -205,6 +205,9 @@ window.DataBridge = (function () {
       // 有任何成功写入（导入/新增/复位）→ 解除“清空标记”，否则重启会被当成清空态
       try { localStorage.removeItem(CLEAR_KEY); } catch (e0) {}
     }
+    // 广播给同源其他页面（报表页收到后自动重绘）
+    try { if (typeof localStorage !== 'undefined' && localStorage.setItem)
+      localStorage.setItem('__data_version', String(Date.now())); } catch (e1) {}
     if (!ok && !_storeWarned) {
       _storeWarned = true;
       var kb = 0;
